@@ -71,6 +71,8 @@ jobs:
           uv tool install auto-editor==31.12.0
           ffmpeg -version | head -1
           auto-editor --version
+      - name: Spanish voices available to `say`
+        run: say -v '?' | grep -E ' es_(MX|ES|US) ' || echo "no Spanish voices"
       - name: Cache Whisper model
         uses: actions/cache@v6
         with:

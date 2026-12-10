@@ -24,7 +24,10 @@ describe("captionsStage on the fixture", () => {
     const cuts = CutsSchema.parse(JSON.parse(await readFile(join(work, "cuts.json"), "utf8")));
     const c = CaptionsSchema.parse(JSON.parse(await readFile(join(work, "captions.json"), "utf8")));
     for (const cap of c.captions) expect(cap.endMs).toBeLessThanOrEqual(cuts.outputDurationSec * 1000);
-    expect(c.captions.find((x) => x.text.includes("Madrid"))?.highlight).toBe(true);
+    // Whisper casing varies by voice/model ("Madrid" vs "madrid"); highlighting is case-insensitive.
+    const madrid = c.captions.find((x) => x.text.toLowerCase().includes("madrid"));
+    expect(madrid, c.captions.map((x) => x.text).join("")).toBeDefined();
+    expect(madrid?.highlight).toBe(true);
     // the cut retake "E, este" never reaches the captions
     expect(c.captions.some((x) => x.text.trim().toLowerCase().startsWith("este"))).toBe(false);
   });
