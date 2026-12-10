@@ -6,11 +6,8 @@ set -euo pipefail
 out="${1:?usage: make-fixture.sh <out.mp4>}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-# Prefer Eddy (es_MX); fall back to any installed Spanish voice (CI images differ).
-voice="Eddy (Español (México))"
-if ! say -v '?' | grep -q "^$voice"; then
-  voice="$(say -v '?' | awk '/ es_(MX|ES|US) /{sub(/ +es_.*/, ""); print; exit}')"
-fi
+# Pick the voice by locale, not by name: voice names are localized ("Español (México)" vs "Spanish (Mexico)").
+voice="$(say -v '?' | awk '/ es_MX /{sub(/ +es_MX.*/, ""); print; exit}')"
 [ -n "$voice" ] || { echo "make-fixture: no Spanish voice installed for say" >&2; exit 1; }
 say -v "$voice" -o "$tmp/voice.aiff" \
   "Hola a todos, bienvenidos al canal. [[slnc 1500]] Eh, este, la ruta de hoy. [[slnc 1500]] La ruta de hoy sale desde Madrid hacia la sierra."

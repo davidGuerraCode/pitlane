@@ -32,7 +32,7 @@ function fakeStages(opts: { bFailures?: number } = {}) {
     run: async (ctx) => {
       bCalls++;
       if (bCalls <= (opts.bFailures ?? 0)) throw new Error(`b failed ${bCalls}`);
-      await writeFile(out(ctx, "b"), "B" + (await readFile(out(ctx, "a"), "utf8")));
+      await writeFile(out(ctx, "b"), `B${await readFile(out(ctx, "a"), "utf8")}`);
       return [out(ctx, "b")];
     },
   };

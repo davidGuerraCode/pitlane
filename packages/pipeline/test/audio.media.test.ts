@@ -73,7 +73,7 @@ describe("audioFilter in ffmpeg", () => {
       voice,
     ]);
     execFileSync("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=110:duration=2", music]);
-    const graph = `[0:a]anull[va];` + audioFilter({ ...base, music: { file: music, gainDb: -18 } }, 1, 6);
+    const graph = `[0:a]anull[va];${audioFilter({ ...base, music: { file: music, gainDb: -18 } }, 1, 6)}`;
     const out = join(d, "o.wav");
     execFileSync("ffmpeg", [
       "-loglevel",

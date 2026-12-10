@@ -66,7 +66,7 @@ export async function initWorkspace(root: string): Promise<void> {
   await writeIfMissing(join(kit, "brand.yaml"), DEFAULT_BRAND_YAML);
   await writeIfMissing(
     join(kit, "caption-styles", "default.json"),
-    JSON.stringify(DEFAULT_CAPTION_STYLE, null, 2) + "\n",
+    `${JSON.stringify(DEFAULT_CAPTION_STYLE, null, 2)}\n`,
   );
 }
 

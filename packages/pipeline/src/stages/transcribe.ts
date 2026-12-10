@@ -18,7 +18,9 @@ export const loadTranscript = (ctx: StageContext) => readJson(transcriptFile(ctx
 export function transcribeArgs(ctx: StageContext, audio: string, out: string, language: "es" | "en" = "es"): string[] {
   const args = ["--audio", audio, "--out", out, "--language", language, "--model", model()];
   const vocab = ctx.brand.brand.vocabulary;
-  if (vocab.length > 0) args.push("--prompt", vocab.join(", "));
+  // Whisper needs a sentence-like prompt: a bare word list ("Madrid") makes whisper-base stop after the first
+  // pause and large-v3-turbo hallucinate trailing text, so speech gets cut downstream.
+  if (vocab.length > 0) args.push("--prompt", `Vocabulario: ${vocab.join(", ")}.`);
   return args;
 }
 

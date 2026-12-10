@@ -18,7 +18,7 @@ describe("transcribeArgs", () => {
     const ctx = await makeContext(dir, "transcribe");
     const args = transcribeArgs(ctx, "/w/audio.wav", "/w/transcript.json");
     expect(args).toContain("--prompt");
-    expect(args[args.indexOf("--prompt") + 1]).toBe("Tracer 9, Navacerrada");
+    expect(args[args.indexOf("--prompt") + 1]).toBe("Vocabulario: Tracer 9, Navacerrada.");
     expect(args[args.indexOf("--model") + 1]).toBe("mlx-community/whisper-base-mlx");
     expect(args[args.indexOf("--language") + 1]).toBe("es");
   });
