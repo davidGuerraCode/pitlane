@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  node:
+    name: Lint, typecheck, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Lint + format (Biome)
+        run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  python:
+    name: Workers (Ruff, pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --project workers --locked
+      - run: uv run --project workers ruff check workers
+      - run: uv run --project workers ruff format --check workers
+      - run: uv run --project workers pytest -q workers/tests
+
+  media:
+    name: Media + end-to-end (macOS)
+    needs: [node, python]
+    # Apple Silicon: `say` builds the fixture, VideoToolbox encodes proxies/previews, mlx-whisper transcribes.
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      PITLANE_WHISPER_MODEL: mlx-community/whisper-base-mlx
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - name: Install ffmpeg and auto-editor
+        run: |
+          brew install ffmpeg
+          uv tool install auto-editor==31.12.0
+          ffmpeg -version | head -1
+          auto-editor --version
+      - name: Spanish voices available to `say`
+        run: say -v '?' | grep -E ' es_(MX|ES|US) ' || echo "no Spanish voices"
+      - name: Cache Whisper model
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ env.PITLANE_WHISPER_MODEL }}
+      - run: pnpm install --frozen-lockfile
+      - run: uv sync --project workers --locked
+      - run: pnpm test:media
+      - run: pnpm test:e2e

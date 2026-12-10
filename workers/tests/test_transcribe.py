@@ -5,14 +5,18 @@ def test_flattens_words_strips_whitespace_and_drops_empty():
     result = {
         "text": " Hola amigos. La ruta",
         "segments": [
-            {"words": [
-                {"word": " Hola", "start": 0.0, "end": 0.4, "probability": 0.98},
-                {"word": " amigos.", "start": 0.4, "end": 0.9, "probability": 0.9},
-            ]},
-            {"words": [
-                {"word": "  ", "start": 1.0, "end": 1.1, "probability": 0.1},
-                {"word": " La", "start": 2.0, "end": 2.2, "probability": 0.95},
-            ]},
+            {
+                "words": [
+                    {"word": " Hola", "start": 0.0, "end": 0.4, "probability": 0.98},
+                    {"word": " amigos.", "start": 0.4, "end": 0.9, "probability": 0.9},
+                ]
+            },
+            {
+                "words": [
+                    {"word": "  ", "start": 1.0, "end": 1.1, "probability": 0.1},
+                    {"word": " La", "start": 2.0, "end": 2.2, "probability": 0.95},
+                ]
+            },
             {"text": "segment without words"},
         ],
     }

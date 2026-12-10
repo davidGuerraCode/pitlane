@@ -18,7 +18,7 @@ export async function readJson<S extends z.ZodType>(file: string, schema: S): Pr
 /** Validate then write a stage JSON file. */
 export async function writeJson<S extends z.ZodType>(file: string, schema: S, data: z.input<S>): Promise<string> {
   const parsed = schema.parse(data);
-  await writeFile(file, JSON.stringify(parsed, null, 2) + "\n");
+  await writeFile(file, `${JSON.stringify(parsed, null, 2)}\n`);
   return file;
 }
 

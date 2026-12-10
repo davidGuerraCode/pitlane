@@ -8,8 +8,15 @@ import { renderOverlay } from "../src/render-overlay.ts";
 
 const captions: Captions = {
   style: {
-    fontFamily: "Helvetica Neue", fontFile: "", fontSize: 84, color: "#FFFFFF", highlightColor: "#FFD400",
-    strokeColor: "#000000", strokeWidth: 10, bottomOffset: 420, combineWithinMs: 900,
+    fontFamily: "Helvetica Neue",
+    fontFile: "",
+    fontSize: 84,
+    color: "#FFFFFF",
+    highlightColor: "#FFD400",
+    strokeColor: "#000000",
+    strokeWidth: 10,
+    bottomOffset: 420,
+    combineWithinMs: 900,
   },
   captions: [
     { text: "Hola", startMs: 0, endMs: 600, timestampMs: 0, confidence: 0.9, highlight: false },
@@ -24,7 +31,17 @@ describe("renderOverlay", () => {
     const probe = JSON.parse(
       execFileSync(
         "ffprobe",
-        ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,pix_fmt,width,height:format=duration", "-of", "json", out],
+        [
+          "-v",
+          "error",
+          "-select_streams",
+          "v:0",
+          "-show_entries",
+          "stream=codec_name,pix_fmt,width,height:format=duration",
+          "-of",
+          "json",
+          out,
+        ],
         { encoding: "utf8" },
       ),
     );
@@ -44,7 +61,11 @@ describe("renderOverlay with a brand font", () => {
     const firstFrame = async (fontPath: string, name: string) => {
       const out = join(dir, `${name}.mov`);
       await renderOverlay({ captions, durationSec: 0.5, width: 540, height: 960, fps: 30, out, fontPath });
-      return execFileSync("ffmpeg", ["-loglevel", "error", "-i", out, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"], { maxBuffer: 64 * 1024 * 1024 });
+      return execFileSync(
+        "ffmpeg",
+        ["-loglevel", "error", "-i", out, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"],
+        { maxBuffer: 64 * 1024 * 1024 },
+      );
     };
     const withFont = await firstFrame(font, "brand");
     const fallback = await firstFrame("", "system");

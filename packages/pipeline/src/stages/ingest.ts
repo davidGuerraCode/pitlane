@@ -2,9 +2,17 @@ import { join } from "node:path";
 import { ffprobe, run } from "../exec.ts";
 import { readJson, sourceFile, writeJson } from "../io.ts";
 import type { Stage, StageContext } from "../runner.ts";
-import { MediaSchema, type Brand, type Camera, type Media } from "../schemas.ts";
+import { type Brand, type Camera, type Media, MediaSchema } from "../schemas.ts";
 
-type ProbeStream = { codec_type?: string; codec_name?: string; width?: number; height?: number; r_frame_rate?: string; avg_frame_rate?: string; tags?: Record<string, string> };
+type ProbeStream = {
+  codec_type?: string;
+  codec_name?: string;
+  width?: number;
+  height?: number;
+  r_frame_rate?: string;
+  avg_frame_rate?: string;
+  tags?: Record<string, string>;
+};
 type Probe = { streams?: ProbeStream[]; format?: { duration?: string; tags?: Record<string, string> } };
 
 function tagSets(probe: Probe): Record<string, string>[] {
@@ -67,9 +75,34 @@ export const ingestStage: Stage = {
     };
 
     const q = ["-hide_banner", "-loglevel", "error", "-y"];
-    await run("ffmpeg", [...q, "-i", source, "-vf", `fps=${fps},scale=-2:720`, "-c:v", "h264_videotoolbox", "-b:v", "4M", "-c:a", "aac", "-b:a", "128k", media.proxy], { log: ctx.log });
-    await run("ffmpeg", [...q, "-i", source, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", media.audioWav], { log: ctx.log });
-    await run("ffmpeg", [...q, "-ss", String(durationSec * 0.1), "-i", source, "-frames:v", "1", "-q:v", "3", media.thumbnail], { log: ctx.log });
+    await run(
+      "ffmpeg",
+      [
+        ...q,
+        "-i",
+        source,
+        "-vf",
+        `fps=${fps},scale=-2:720`,
+        "-c:v",
+        "h264_videotoolbox",
+        "-b:v",
+        "4M",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        media.proxy,
+      ],
+      { log: ctx.log },
+    );
+    await run("ffmpeg", [...q, "-i", source, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", media.audioWav], {
+      log: ctx.log,
+    });
+    await run(
+      "ffmpeg",
+      [...q, "-ss", String(durationSec * 0.1), "-i", source, "-frames:v", "1", "-q:v", "3", media.thumbnail],
+      { log: ctx.log },
+    );
 
     await writeJson(mediaFile(ctx), MediaSchema, media);
     return [mediaFile(ctx), media.proxy, media.audioWav, media.thumbnail];

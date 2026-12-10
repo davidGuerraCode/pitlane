@@ -1,23 +1,23 @@
 #!/usr/bin/env node
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
-import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import {
   approve,
   createProject,
   importRaw,
   initWorkspace,
-  projectPaths,
-  readState,
-  writeState,
-  RENDER,
-  runPipeline,
-  STAGES,
   type Preset,
   type ProjectState,
+  projectPaths,
+  RENDER,
   type RunnerEvent,
+  readState,
+  runPipeline,
+  STAGES,
+  writeState,
 } from "@pitlane/pipeline";
 
 const USAGE = `pitlane — línea de producción de reels
@@ -72,6 +72,7 @@ function printEvent(e: RunnerEvent): void {
   if (e.type === "done") console.log(`✓ ${e.stage.padEnd(13)} ${secs}`);
   if (e.type === "skip") console.log(`↷ ${e.stage.padEnd(13)} (sin cambios)`);
   if (e.type === "retry") console.log(`↻ ${e.stage}: reintento (${e.detail?.split("\n")[0]})`);
+  if (e.type === "warn") console.log(`⚠ ${e.stage}: ${e.detail}`);
   if (e.type === "fail") console.log(`✗ ${e.stage}: ${e.detail}`);
 }
 
@@ -82,10 +83,16 @@ function failed(state: ProjectState): boolean {
 function printStatus(state: ProjectState): void {
   console.log(`${state.title} · preset ${state.preset}`);
   for (const [name, s] of Object.entries(state.stages)) {
-    console.log(`  ${name.padEnd(13)} ${s.status.padEnd(9)} ${s.updatedAt ?? ""}${s.error ? `  ${s.error.split("\n")[0]}` : ""}`);
+    console.log(
+      `  ${name.padEnd(13)} ${s.status.padEnd(9)} ${s.updatedAt ?? ""}${s.error ? `  ${s.error.split("\n")[0]}` : ""}`,
+    );
   }
   const r = state.review;
-  console.log(r ? `  revisión     v${r.version} ${r.approved ? "aprobada" : "pendiente de aprobar"} · ${r.file}` : "  revisión     sin preview");
+  console.log(
+    r
+      ? `  revisión     v${r.version} ${r.approved ? "aprobada" : "pendiente de aprobar"} · ${r.file}`
+      : "  revisión     sin preview",
+  );
 }
 
 async function main(): Promise<number> {

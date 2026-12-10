@@ -26,3 +26,10 @@ export async function fixtureProject(title = "Ruta Ejemplo"): Promise<{ root: st
   await importRaw(dir, fixtureClip(), "copy");
   return { root, dir };
 }
+
+/** Fresh workspace + empty project (no clip, no media tools needed). */
+export async function emptyProject(title = "Ruta Ejemplo"): Promise<{ root: string; dir: string }> {
+  const root = await mkdtemp(join(tmpdir(), "pitlane-p-"));
+  await initWorkspace(root);
+  return { root, dir: await createProject(root, { title, date: "2026-12-09" }) };
+}

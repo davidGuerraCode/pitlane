@@ -18,7 +18,9 @@ export const loadTranscript = (ctx: StageContext) => readJson(transcriptFile(ctx
 export function transcribeArgs(ctx: StageContext, audio: string, out: string, language: "es" | "en" = "es"): string[] {
   const args = ["--audio", audio, "--out", out, "--language", language, "--model", model()];
   const vocab = ctx.brand.brand.vocabulary;
-  if (vocab.length > 0) args.push("--prompt", vocab.join(", "));
+  // Whisper needs a sentence-like prompt: a bare word list ("Madrid") makes whisper-base stop after the first
+  // pause and large-v3-turbo hallucinate trailing text, so speech gets cut downstream.
+  if (vocab.length > 0) args.push("--prompt", `Vocabulario: ${vocab.join(", ")}.`);
   return args;
 }
 
@@ -28,15 +30,32 @@ export const transcribeStage: Stage = {
   async inputs(ctx) {
     const media = await loadMedia(ctx);
     const { language } = await readState(ctx.projectDir);
-    return [{ file: mediaFile(ctx) }, { file: media.audioWav }, model(), language, ctx.brand.brand.vocabulary.join("|")];
+    return [
+      { file: mediaFile(ctx) },
+      { file: media.audioWav },
+      model(),
+      language,
+      ctx.brand.brand.vocabulary.join("|"),
+    ];
   },
   async run(ctx) {
     const media = await loadMedia(ctx);
     const out = transcriptFile(ctx);
     const { language } = await readState(ctx.projectDir);
-    await run("uv", ["run", "--quiet", "--project", workersDir(), "pitlane-transcribe", ...transcribeArgs(ctx, media.audioWav, out, language)], {
-      log: ctx.log,
-    });
+    await run(
+      "uv",
+      [
+        "run",
+        "--quiet",
+        "--project",
+        workersDir(),
+        "pitlane-transcribe",
+        ...transcribeArgs(ctx, media.audioWav, out, language),
+      ],
+      {
+        log: ctx.log,
+      },
+    );
     // Re-validate what the worker wrote.
     await writeJson(out, TranscriptSchema, await readJson(out, TranscriptSchema));
     return [out];

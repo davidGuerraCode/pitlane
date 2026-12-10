@@ -15,7 +15,8 @@ function serveUrl(): Promise<string> {
 
 async function fontDataUrl(fontFile: string): Promise<string | null> {
   if (!fontFile) return null;
-  const mime = { ".otf": "font/otf", ".woff": "font/woff", ".woff2": "font/woff2" }[extname(fontFile).toLowerCase()] ?? "font/ttf";
+  const mime =
+    { ".otf": "font/otf", ".woff": "font/woff", ".woff2": "font/woff2" }[extname(fontFile).toLowerCase()] ?? "font/ttf";
   return `data:${mime};base64,${(await readFile(fontFile)).toString("base64")}`;
 }
 

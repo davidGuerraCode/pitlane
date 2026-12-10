@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { parse, stringify } from "yaml";
-import { ProjectStateSchema, type ProjectState } from "./schemas.ts";
+import { type ProjectState, ProjectStateSchema } from "./schemas.ts";
 import { projectPaths } from "./workspace.ts";
 
 export async function readState(projectDir: string): Promise<ProjectState> {
@@ -49,7 +49,7 @@ export async function hashInputs(parts: HashPart[]): Promise<string> {
       continue;
     }
     const file = resolve(part.file);
-    let st;
+    let st: Awaited<ReturnType<typeof stat>>;
     try {
       st = await stat(file);
     } catch {

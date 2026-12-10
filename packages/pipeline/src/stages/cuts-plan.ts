@@ -17,6 +17,10 @@ const RETAKE_WORDS = 3;
 const RETAKE_MAX_OFFSET = 2;
 const MIN_SILENCE_SEC = 0.01;
 const MIN_PAD_SEC = 0.03;
+/** Loud audio farther than this from any word counts as untranscribed. */
+const WORD_MARGIN_SEC = 0.3;
+/** Untranscribed loud stretches at least this long are kept instead of cut. */
+const UNTRANSCRIBED_MIN_SEC = 1.0;
 
 export function normalizeWord(text: string): string {
   return text
@@ -55,7 +59,11 @@ function markRetakes(words: Word[], norm: string[], filler: boolean[]): boolean[
     if (i === 0 || words[i]!.start - words[i - 1]!.end > SENTENCE_GAP_SEC) sentences.push([]);
     sentences.at(-1)!.push(i);
   }
-  const content = (s: number[]) => s.filter((i) => !filler[i]).map((i) => norm[i]!).filter(Boolean);
+  const content = (s: number[]) =>
+    s
+      .filter((i) => !filler[i])
+      .map((i) => norm[i]!)
+      .filter(Boolean);
   const isRetakeOf = (a: string[], b: string[]) => {
     for (let p = 0; p <= RETAKE_MAX_OFFSET; p++) {
       const rest = a.slice(p);
@@ -95,9 +103,11 @@ export function planCuts(input: PlanCutsInput): Cuts {
 
   if (words.length === 0) {
     const keep = mergeRanges(
-      loud.map((l) => ({ start: Math.max(0, l.start), end: Math.min(durationSec, l.end) })).filter((l) => l.end > l.start),
+      loud
+        .map((l) => ({ start: Math.max(0, l.start), end: Math.min(durationSec, l.end) }))
+        .filter((l) => l.end > l.start),
     );
-    return { keep, removed: removedFor(keep, [], durationSec), outputDurationSec: sum(keep) };
+    return { keep, removed: removedFor(keep, [], durationSec), outputDurationSec: sum(keep), untranscribed: [] };
   }
 
   const norm = words.map((w) => normalizeWord(w.text));
@@ -135,7 +145,37 @@ export function planCuts(input: PlanCutsInput): Cuts {
     else groups.push({ range: { start: words[i]!.start, end: words[i]!.end }, reason: r });
   }
 
-  return { keep, removed: removedFor(keep, groups, durationSec), outputDurationSec: sum(keep) };
+  // Safeguard: never cut long loud audio that has no words near it — Whisper may have missed speech.
+  const untranscribed = untranscribedLoud(loud, words, durationSec);
+  const finalKeep = untranscribed.length > 0 ? mergeRanges([...keep, ...untranscribed]) : keep;
+  return {
+    keep: finalKeep,
+    removed: removedFor(finalKeep, groups, durationSec),
+    outputDurationSec: sum(finalKeep),
+    untranscribed,
+  };
+}
+
+/** Loud ranges minus every word (kept or removed) widened by WORD_MARGIN_SEC; pieces ≥ UNTRANSCRIBED_MIN_SEC. */
+function untranscribedLoud(loud: Range[], words: Word[], durationSec: number): Range[] {
+  const near = mergeRanges(
+    words.map((w) => ({
+      start: Math.max(0, w.start - WORD_MARGIN_SEC),
+      end: Math.min(durationSec, w.end + WORD_MARGIN_SEC),
+    })),
+  );
+  const out: Range[] = [];
+  for (const l of loud) {
+    let cursor = Math.max(0, l.start);
+    const end = Math.min(durationSec, l.end);
+    for (const n of near) {
+      if (n.end <= cursor || n.start >= end) continue;
+      if (n.start - cursor >= UNTRANSCRIBED_MIN_SEC) out.push({ start: cursor, end: n.start });
+      cursor = Math.max(cursor, n.end);
+    }
+    if (end - cursor >= UNTRANSCRIBED_MIN_SEC) out.push({ start: cursor, end });
+  }
+  return out;
 }
 
 /** Label every gap between keep ranges: removed word groups by their reason, the rest as silence. */
@@ -159,7 +199,8 @@ function removedFor(keep: Range[], groups: { range: Range; reason: Reason }[], d
       removed.push({ range: { start: s, end: e }, reason: g.reason });
       cursor = e;
     }
-    if (gap.end - cursor >= MIN_SILENCE_SEC) removed.push({ range: { start: cursor, end: gap.end }, reason: "silence" });
+    if (gap.end - cursor >= MIN_SILENCE_SEC)
+      removed.push({ range: { start: cursor, end: gap.end }, reason: "silence" });
   }
   return removed;
 }

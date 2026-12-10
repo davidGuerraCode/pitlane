@@ -2,7 +2,7 @@ import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { readJson, writeJson } from "../io.ts";
 import type { Stage, StageContext } from "../runner.ts";
-import { AudioPlanSchema, type AudioPlan } from "../schemas.ts";
+import { type AudioPlan, AudioPlanSchema } from "../schemas.ts";
 import { readState } from "../state.ts";
 
 export const audioFile = (ctx: StageContext) => join(ctx.paths.work, "audio.json");
@@ -15,7 +15,8 @@ async function planAudio(ctx: StageContext): Promise<AudioPlan> {
   const { preset } = await readState(ctx.projectDir);
   const { brand, resolve } = ctx.brand;
   const musicRel = brand.music.default;
-  if (preset === "rodada-con-musica" && !musicRel) throw new Error("audio: preset rodada-con-musica needs brand.music.default");
+  if (preset === "rodada-con-musica" && !musicRel)
+    throw new Error("audio: preset rodada-con-musica needs brand.music.default");
   return {
     music: musicRel ? { file: resolve(musicRel), gainDb: brand.music.gainDb } : null,
     duck: DUCK,

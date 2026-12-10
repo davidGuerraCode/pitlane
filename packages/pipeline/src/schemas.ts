@@ -63,10 +63,10 @@ export const CutsSchema = z.object({
       }
     }
   }),
-  removed: z.array(
-    z.object({ range: RangeSchema, reason: z.enum(["silence", "filler", "retake"]) }),
-  ),
+  removed: z.array(z.object({ range: RangeSchema, reason: z.enum(["silence", "filler", "retake"]) })),
   outputDurationSec: z.number().nonnegative(),
+  /** Loud stretches with no transcribed words that were kept as a safeguard (Whisper may have missed speech). */
+  untranscribed: z.array(RangeSchema).default([]),
 });
 export type Cuts = z.infer<typeof CutsSchema>;
 

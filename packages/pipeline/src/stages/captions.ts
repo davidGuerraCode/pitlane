@@ -28,7 +28,12 @@ export const captionsStage: Stage = {
     const cuts = await loadCuts(ctx);
     const { fps } = await loadMedia(ctx);
     const words = remapWords(transcript.words, cuts.keep, fps);
-    const captions = buildCaptions(words, ctx.brand.captionStyle, ctx.brand.brand.vocabulary, outputDuration(cuts.keep, fps));
+    const captions = buildCaptions(
+      words,
+      ctx.brand.captionStyle,
+      ctx.brand.brand.vocabulary,
+      outputDuration(cuts.keep, fps),
+    );
     await writeJson(captionsFile(ctx), CaptionsSchema, captions);
     return [captionsFile(ctx)];
   },

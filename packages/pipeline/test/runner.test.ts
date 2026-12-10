@@ -1,10 +1,10 @@
-import { mkdtemp, readFile, writeFile, access } from "node:fs/promises";
+import { access, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createProject, initWorkspace } from "../src/workspace.ts";
 import { runPipeline, type Stage, type StageContext } from "../src/runner.ts";
 import { readState } from "../src/state.ts";
+import { createProject, initWorkspace } from "../src/workspace.ts";
 
 async function project() {
   const root = await mkdtemp(join(tmpdir(), "pitlane-run-"));
@@ -32,7 +32,7 @@ function fakeStages(opts: { bFailures?: number } = {}) {
     run: async (ctx) => {
       bCalls++;
       if (bCalls <= (opts.bFailures ?? 0)) throw new Error(`b failed ${bCalls}`);
-      await writeFile(out(ctx, "b"), "B" + (await readFile(out(ctx, "a"), "utf8")));
+      await writeFile(out(ctx, "b"), `B${await readFile(out(ctx, "a"), "utf8")}`);
       return [out(ctx, "b")];
     },
   };
@@ -124,6 +124,22 @@ describe("runPipeline", () => {
     expect(state.stages.bad?.status).toBe("failed");
     expect(state.stages.bad?.error).toBe("bad: no input");
     expect(r.events).toEqual(["fail:bad"]);
+  });
+
+  it("forwards stage warnings to the caller", async () => {
+    const dir = await project();
+    const warner: Stage = {
+      name: "warner",
+      version: 1,
+      inputs: async () => [],
+      run: async (ctx) => {
+        ctx.warn("kept 3.5 s of untranscribed audio");
+        return [];
+      },
+    };
+    const events: { type: string; detail?: string }[] = [];
+    await runPipeline(dir, [warner], { onEvent: (e) => events.push(e) });
+    expect(events).toContainEqual({ stage: "warner", type: "warn", detail: "kept 3.5 s of untranscribed audio" });
   });
 
   it("writes a log file per stage run", async () => {

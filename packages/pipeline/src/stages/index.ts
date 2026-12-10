@@ -8,7 +8,15 @@ import { ingestStage } from "./ingest.ts";
 import { transcribeStage } from "./transcribe.ts";
 
 /** Pipeline up to the human review. `render` runs only after `approve`. */
-export const STAGES: Stage[] = [ingestStage, transcribeStage, cutSilencesStage, colorStage, captionsStage, audioStage, previewStage];
+export const STAGES: Stage[] = [
+  ingestStage,
+  transcribeStage,
+  cutSilencesStage,
+  colorStage,
+  captionsStage,
+  audioStage,
+  previewStage,
+];
 export const RENDER: Stage = renderStage;
 
 export { approve } from "./compose.ts";

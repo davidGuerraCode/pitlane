@@ -1,4 +1,4 @@
-import type { Captions, CaptionStyle, Range, Word } from "../schemas.ts";
+import type { CaptionStyle, Captions, Range, Word } from "../schemas.ts";
 import { normalizeWord } from "./cuts-plan.ts";
 
 /**
@@ -25,7 +25,12 @@ export function remapWords(words: Word[], keep: Range[], fps?: number): Word[] {
 
 /** Caption tokens in @remotion/captions shape: leading space on every token but the first. */
 export function buildCaptions(words: Word[], style: CaptionStyle, vocabulary: string[], durationSec: number): Captions {
-  const vocab = new Set(vocabulary.flatMap((v) => v.split(/\s+/)).map(normalizeWord).filter(Boolean));
+  const vocab = new Set(
+    vocabulary
+      .flatMap((v) => v.split(/\s+/))
+      .map(normalizeWord)
+      .filter(Boolean),
+  );
   const maxMs = Math.floor(durationSec * 1000);
   return {
     style,
