@@ -23,6 +23,10 @@ importers:
       '@pitlane/pipeline':
         specifier: workspace:*
         version: link:../../packages/pipeline
+    devDependencies:
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
 
   packages/pipeline:
     dependencies:
