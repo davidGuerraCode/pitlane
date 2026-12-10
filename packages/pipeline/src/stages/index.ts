@@ -1,0 +1,14 @@
+import type { Stage } from "../runner.ts";
+import { audioStage } from "./audio.ts";
+import { captionsStage } from "./captions.ts";
+import { colorStage } from "./color.ts";
+import { previewStage, renderStage } from "./compose.ts";
+import { cutSilencesStage } from "./cut-silences.ts";
+import { ingestStage } from "./ingest.ts";
+import { transcribeStage } from "./transcribe.ts";
+
+/** Pipeline up to the human review. `render` runs only after `approve`. */
+export const STAGES: Stage[] = [ingestStage, transcribeStage, cutSilencesStage, colorStage, captionsStage, audioStage, previewStage];
+export const RENDER: Stage = renderStage;
+
+export { approve } from "./compose.ts";

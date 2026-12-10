@@ -1,0 +1,174 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { renderOverlay } from "@pitlane/render";
+import { run } from "../exec.ts";
+import { sourceFile } from "../io.ts";
+import { computeInputHash, type Stage, type StageContext } from "../runner.ts";
+import type { AudioPlan, Cuts, Grade, Media } from "../schemas.ts";
+import { hashInputs, readState, writeState, type HashPart } from "../state.ts";
+import { audioFile, audioFilter, audioStage, loadAudio } from "./audio.ts";
+import { captionsFile, captionsStage, loadCaptions } from "./captions.ts";
+import { colorStage, gradeFile, loadGrade, lutFilter } from "./color.ts";
+import { cutsFile, cutSilencesStage, loadCuts } from "./cut-silences.ts";
+import { ingestStage, loadMedia, mediaFile } from "./ingest.ts";
+import { transcribeStage } from "./transcribe.ts";
+
+export const OUT_W = 1080;
+export const OUT_H = 1920;
+
+export interface GraphOptions {
+  media: Media;
+  cuts: Cuts;
+  grade: Grade;
+  audio: AudioPlan;
+  quality: "preview" | "final";
+  overlay: string;
+  music: string | null;
+  out: string;
+  /** Where the caller writes `filterScript`; passed to ffmpeg as `-/filter_complex`. */
+  scriptPath: string;
+}
+
+const num = (n: number) => Number(n.toFixed(6)).toString();
+
+/** One ffmpeg pass: cuts → CFR → LUTs → 9:16 crop → caption overlay; voice cut → music duck → loudnorm. */
+export function buildGraph(o: GraphOptions): { args: string[]; filterScript: string } {
+  const expr = o.cuts.keep.map((k) => `between(t,${num(k.start)},${num(k.end)})`).join("+");
+  const lut = lutFilter(o.grade);
+  const video = [
+    `fps=${o.media.fps}`,
+    `select='${expr}'`,
+    "setpts=N/FRAME_RATE/TB",
+    ...(lut ? [lut] : []),
+    `scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase`,
+    `crop=${OUT_W}:${OUT_H}`,
+    "setsar=1",
+  ].join(",");
+  const post = o.quality === "preview" ? ",scale=540:960" : "";
+  const musicIndex = o.music ? 2 : null;
+  const filterScript = [
+    `[0:v]${video}[v0]`,
+    `[v0][1:v]overlay=format=auto:shortest=0${post},format=yuv420p[vout]`,
+    `[0:a]aselect='${expr}',asetpts=N/SR/TB[va]`,
+    audioFilter(o.audio, musicIndex, o.cuts.outputDurationSec),
+  ].join(";\n");
+
+  const codec =
+    o.quality === "final"
+      ? ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+         "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact"]
+      : ["-c:v", "h264_videotoolbox", "-b:v", "3M", "-c:a", "aac", "-b:a", "128k", "-ar", "48000"];
+  const args = [
+    "-hide_banner", "-loglevel", "error", "-y",
+    "-i", o.media.source,
+    "-i", o.overlay,
+    ...(o.music ? ["-stream_loop", "-1", "-i", o.music] : []),
+    "-/filter_complex", o.scriptPath,
+    "-map", "[vout]", "-map", "[aout]",
+    "-r", String(o.media.fps),
+    ...codec,
+    "-map_metadata", "-1",
+    "-movflags", "+faststart",
+    "-t", num(o.cuts.outputDurationSec),
+    o.out,
+  ];
+  return { args, filterScript };
+}
+
+/** Everything that changes the picture or sound of the reel. */
+async function composeInputs(ctx: StageContext): Promise<HashPart[]> {
+  const grade = await loadGrade(ctx);
+  const audio = await loadAudio(ctx);
+  const files = [grade.technicalLut, grade.creativeLut, audio.music?.file ?? null].filter((f): f is string => f !== null);
+  return [
+    { file: await sourceFile(ctx.paths.raw) },
+    ...[mediaFile, cutsFile, gradeFile, captionsFile, audioFile].map((f) => ({ file: f(ctx) })),
+    ...files.map((file) => ({ file })),
+    JSON.stringify(ctx.brand.captionStyle),
+  ];
+}
+
+/** Caption layer is reused across preview/render while captions and duration are unchanged. */
+async function ensureOverlay(ctx: StageContext, durationSec: number, fps: number): Promise<string> {
+  const out = join(ctx.paths.work, "captions-overlay.mov");
+  const stamp = join(ctx.paths.work, "captions-overlay.hash");
+  const fontFile = ctx.brand.captionStyle.fontFile ? ctx.brand.resolve(ctx.brand.captionStyle.fontFile) : "";
+  const hash = await hashInputs([{ file: captionsFile(ctx) }, String(durationSec), String(fps), ...(fontFile ? [{ file: fontFile }] : [])]);
+  const previous = await readFile(stamp, "utf8").catch(() => "");
+  if (previous !== hash) {
+    await renderOverlay({ captions: await loadCaptions(ctx), durationSec, width: OUT_W, height: OUT_H, fps, out, fontPath: fontFile });
+    await writeFile(stamp, hash);
+  }
+  return out;
+}
+
+async function compose(ctx: StageContext, quality: GraphOptions["quality"], out: string): Promise<void> {
+  const [media, cuts, grade, audio] = await Promise.all([loadMedia(ctx), loadCuts(ctx), loadGrade(ctx), loadAudio(ctx)]);
+  const overlay = await ensureOverlay(ctx, cuts.outputDurationSec, media.fps);
+  const scriptPath = join(ctx.paths.work, `graph-${quality}.txt`);
+  const g = buildGraph({ media, cuts, grade, audio, quality, overlay, music: audio.music?.file ?? null, out, scriptPath });
+  await writeFile(scriptPath, g.filterScript);
+  await run("ffmpeg", g.args, { log: ctx.log });
+}
+
+export const previewStage: Stage = {
+  name: "preview",
+  version: 1,
+  inputs: composeInputs,
+  async run(ctx) {
+    const state = await readState(ctx.projectDir);
+    const version = (state.review?.version ?? 0) + 1;
+    const out = join(ctx.paths.review, `v${version}.mp4`);
+    await compose(ctx, "preview", out);
+    const inputHash = await computeInputHash(previewStage, ctx);
+    const fresh = await readState(ctx.projectDir);
+    await writeState(ctx.projectDir, { ...fresh, review: { version, file: out, inputHash, approved: false } });
+    return [out];
+  },
+};
+
+export async function approve(projectDir: string): Promise<void> {
+  const state = await readState(projectDir);
+  if (!state.review) throw new Error("approve: no preview to approve");
+  state.review.approved = true;
+  const preview = state.stages.preview;
+  if (preview) state.stages.preview = { ...preview, status: "approved", updatedAt: new Date().toISOString() };
+  await writeState(projectDir, state);
+}
+
+const UPSTREAM: Stage[] = [ingestStage, transcribeStage, cutSilencesStage, colorStage, captionsStage, audioStage];
+
+/** The approved preview still matches its inputs, and no upstream stage has pending changes (e.g. Brand Kit edits). */
+async function previewIsCurrent(ctx: StageContext, approvedHash: string): Promise<boolean> {
+  if (approvedHash !== (await computeInputHash(previewStage, ctx))) return false;
+  const { stages } = await readState(ctx.projectDir);
+  for (const stage of UPSTREAM) {
+    if (stages[stage.name]?.inputHash !== (await computeInputHash(stage, ctx))) return false;
+  }
+  return true;
+}
+
+const finalName = (ctx: StageContext) => basename(ctx.paths.root).replace(/^\d{4}-\d{2}-\d{2}-/, "");
+
+export const renderStage: Stage = {
+  name: "render",
+  version: 1,
+  async inputs(ctx) {
+    const { review } = await readState(ctx.projectDir);
+    return [...(await composeInputs(ctx)), JSON.stringify(review)];
+  },
+  async run(ctx) {
+    const { review } = await readState(ctx.projectDir);
+    if (!review?.approved) throw new Error("render: latest preview not approved");
+    if (!(await previewIsCurrent(ctx, review.inputHash))) throw new Error("render: preview is stale, run preview again");
+    const name = finalName(ctx);
+    const out = join(ctx.paths.final, `${name}.mp4`);
+    const thumb = join(ctx.paths.final, `${name}.jpg`);
+    await compose(ctx, "final", out);
+    const cuts = await loadCuts(ctx);
+    await run("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-ss", num(Math.min(1, cuts.outputDurationSec / 2)), "-i", out, "-frames:v", "1", "-q:v", "2", thumb], {
+      log: ctx.log,
+    });
+    return [out, thumb];
+  },
+};
