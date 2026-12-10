@@ -59,15 +59,33 @@ describe("planCuts", () => {
     expect(cuts.keep[0]!.start).toBeGreaterThan(6.8);
   });
 
+  it("keeps parallel sentences that only share their opening words", () => {
+    const words = [
+      w("Vamos", 0, 0.3), w("a", 0.3, 0.4), w("la", 0.4, 0.5), w("sierra.", 0.5, 1.0),
+      w("Vamos", 2.0, 2.3), w("a", 2.3, 2.4), w("la", 2.4, 2.5), w("playa.", 2.5, 3.0),
+    ];
+    const cuts = planCuts({ words, loud: [{ start: 0, end: 3 }], durationSec: 3, fillers: FILLERS });
+    expect(cuts.removed.filter((r) => r.reason === "retake")).toEqual([]);
+  });
+
+  it("treats a take cut off mid-word as a retake", () => {
+    const words = [
+      w("la", 0, 0.2), w("ruta", 0.2, 0.5), w("de", 0.5, 0.7), w("ho-", 0.7, 0.85),
+      w("la", 2.0, 2.2), w("ruta", 2.2, 2.5), w("de", 2.5, 2.7), w("hoy", 2.7, 3.0), w("sale", 3.0, 3.3),
+    ];
+    const cuts = planCuts({ words, loud: [{ start: 0, end: 3.4 }], durationSec: 3.4, fillers: FILLERS });
+    expect(cuts.removed.filter((r) => r.reason === "retake")).toHaveLength(1);
+  });
+
   it("keeps loud regions when there is no speech", () => {
     const cuts = planCuts({ words: [], loud: [{ start: 1, end: 3 }], durationSec: 5, fillers: FILLERS });
     expect(cuts.keep).toEqual([{ start: 1, end: 3 }]);
     expect(cuts.outputDurationSec).toBe(2);
   });
 
-  it("trims padding that falls entirely in silence", () => {
+  it("trims silent padding down to a 30 ms minimum so soft word starts survive", () => {
     const cuts = planCuts({ words: [w("hola", 1.0, 1.5)], loud: [{ start: 1.0, end: 1.5 }], durationSec: 3, fillers: FILLERS });
-    expect(round(cuts.keep)).toEqual([{ start: 1.0, end: 1.5 }]);
+    expect(round(cuts.keep)).toEqual([{ start: 0.97, end: 1.53 }]);
   });
 
   it("outputDurationSec equals the sum of keep lengths", () => {

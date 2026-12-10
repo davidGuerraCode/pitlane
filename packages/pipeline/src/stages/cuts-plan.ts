@@ -16,6 +16,7 @@ const SENTENCE_GAP_SEC = 0.7;
 const RETAKE_WORDS = 3;
 const RETAKE_MAX_OFFSET = 2;
 const MIN_SILENCE_SEC = 0.01;
+const MIN_PAD_SEC = 0.03;
 
 export function normalizeWord(text: string): string {
   return text
@@ -43,25 +44,30 @@ function markFillers(norm: string[], fillers: string[]): boolean[] {
   return marks;
 }
 
-/** Sentence k is a retake when sentence k+1's first 3 content words appear contiguously in k, starting within its first 3 words. */
+/**
+ * Sentence k is an abandoned take when, after skipping at most 2 leading tokens, all of its remaining content
+ * words (at least 3) are the opening of sentence k+1 — the last one may be cut off mid-word ("ho-" → "hoy").
+ * "Vamos a la sierra. Vamos a la playa." shares only an opening, so both sentences stay.
+ */
 function markRetakes(words: Word[], norm: string[], filler: boolean[]): boolean[] {
   const sentences: number[][] = [];
   for (let i = 0; i < words.length; i++) {
     if (i === 0 || words[i]!.start - words[i - 1]!.end > SENTENCE_GAP_SEC) sentences.push([]);
     sentences.at(-1)!.push(i);
   }
-  const content = (s: number[]) => s.filter((i) => !filler[i]).map((i) => norm[i]!);
+  const content = (s: number[]) => s.filter((i) => !filler[i]).map((i) => norm[i]!).filter(Boolean);
+  const isRetakeOf = (a: string[], b: string[]) => {
+    for (let p = 0; p <= RETAKE_MAX_OFFSET; p++) {
+      const rest = a.slice(p);
+      if (rest.length < RETAKE_WORDS || rest.length > b.length) continue;
+      const last = rest.length - 1;
+      if (rest.every((tok, j) => tok === b[j] || (j === last && b[j]!.startsWith(tok)))) return true;
+    }
+    return false;
+  };
   const marks = words.map(() => false);
   for (let k = 0; k + 1 < sentences.length; k++) {
-    const a = content(sentences[k]!);
-    const b = content(sentences[k + 1]!).slice(0, RETAKE_WORDS);
-    if (b.length < RETAKE_WORDS) continue;
-    for (let p = 0; p <= RETAKE_MAX_OFFSET && p + RETAKE_WORDS <= a.length; p++) {
-      if (b.every((tok, j) => a[p + j] === tok)) {
-        for (const i of sentences[k]!) marks[i] = true;
-        break;
-      }
-    }
+    if (isRetakeOf(content(sentences[k]!), content(sentences[k + 1]!))) for (const i of sentences[k]!) marks[i] = true;
   }
   return marks;
 }
@@ -111,8 +117,9 @@ export function planCuts(input: PlanCutsInput): Cuts {
     let e = Math.min(durationSec, w.end + pad, next ? (w.end + next.start) / 2 : Infinity);
     s = Math.min(s, w.start);
     e = Math.max(e, w.end);
-    if (s < w.start && !overlapsLoud(loud, s, w.start)) s = w.start;
-    if (e > w.end && !overlapsLoud(loud, w.end, e)) e = w.end;
+    // Silent padding shrinks to MIN_PAD_SEC, never to zero: soft onsets (s, f, h) sit below the loudness threshold.
+    if (s < w.start && !overlapsLoud(loud, s, w.start)) s = Math.max(s, w.start - MIN_PAD_SEC);
+    if (e > w.end && !overlapsLoud(loud, w.end, e)) e = Math.min(e, w.end + MIN_PAD_SEC);
     const last = keep.at(-1);
     if (last && prevKept === i - 1 && s - last.end < minGap) last.end = e;
     else keep.push({ start: s, end: e });
