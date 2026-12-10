@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { parseArgs } from "node:util";
+import {
+  approve,
+  createProject,
+  importRaw,
+  initWorkspace,
+  projectPaths,
+  readState,
+  RENDER,
+  runPipeline,
+  STAGES,
+  type Preset,
+  type ProjectState,
+  type RunnerEvent,
+} from "@pitlane/pipeline";
+
+const USAGE = `pitlane — línea de producción de reels
+
+  pitlane init
+  pitlane new "<título>" [--preset reel-hablado|rodada-con-musica]
+  pitlane import <proyecto> <archivo> [--link]
+  pitlane run <proyecto> [--only <etapa>] [--from <etapa>] [--force] [--language es|en]
+  pitlane status <proyecto>
+  pitlane approve <proyecto>
+  pitlane render <proyecto> [--force]
+  pitlane open <proyecto>
+
+Workspace: --workspace <dir> | $PITLANE_WORKSPACE | ~/Pitlane
+Etapas: ${STAGES.map((s) => s.name).join(", ")}, render`;
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    workspace: { type: "string" },
+    preset: { type: "string" },
+    link: { type: "boolean" },
+    only: { type: "string" },
+    from: { type: "string" },
+    force: { type: "boolean" },
+    language: { type: "string" },
+    help: { type: "boolean", short: "h" },
+  },
+});
+
+const workspace = resolve(values.workspace ?? process.env.PITLANE_WORKSPACE ?? join(homedir(), "Pitlane"));
+
+function projectDir(arg: string | undefined): string {
+  if (!arg) throw new Error("falta <proyecto>");
+  const candidates = isAbsolute(arg) ? [arg] : [join(workspace, "projects", arg), resolve(arg)];
+  const found = candidates.find((c) => existsSync(join(c, "project.yaml")));
+  if (!found) throw new Error(`proyecto no encontrado: ${arg} (buscado en ${join(workspace, "projects")})`);
+  return found;
+}
+
+function printEvent(e: RunnerEvent): void {
+  const secs = e.durationMs !== undefined ? `${(e.durationMs / 1000).toFixed(1)}s` : "";
+  if (e.type === "start") process.stdout.write(`… ${e.stage}\n`);
+  if (e.type === "done") console.log(`✓ ${e.stage.padEnd(13)} ${secs}`);
+  if (e.type === "skip") console.log(`↷ ${e.stage.padEnd(13)} (sin cambios)`);
+  if (e.type === "retry") console.log(`↻ ${e.stage}: reintento (${e.detail?.split("\n")[0]})`);
+  if (e.type === "fail") console.log(`✗ ${e.stage}: ${e.detail}`);
+}
+
+function failed(state: ProjectState): boolean {
+  return Object.values(state.stages).some((s) => s.status === "failed");
+}
+
+function printStatus(state: ProjectState): void {
+  console.log(`${state.title} · preset ${state.preset}`);
+  for (const [name, s] of Object.entries(state.stages)) {
+    console.log(`  ${name.padEnd(13)} ${s.status.padEnd(9)} ${s.updatedAt ?? ""}${s.error ? `  ${s.error.split("\n")[0]}` : ""}`);
+  }
+  const r = state.review;
+  console.log(r ? `  revisión     v${r.version} ${r.approved ? "aprobada" : "pendiente de aprobar"} · ${r.file}` : "  revisión     sin preview");
+}
+
+async function main(): Promise<number> {
+  const [cmd, ...args] = positionals;
+  if (!cmd || values.help) {
+    console.log(USAGE);
+    return cmd ? 0 : 1;
+  }
+  switch (cmd) {
+    case "init":
+      await initWorkspace(workspace);
+      console.log(workspace);
+      return 0;
+    case "new": {
+      if (!args[0]) throw new Error('falta "<título>"');
+      await initWorkspace(workspace);
+      const preset = (values.preset ?? "reel-hablado") as Preset;
+      if (preset !== "reel-hablado" && preset !== "rodada-con-musica") throw new Error(`preset desconocido: ${preset}`);
+      console.log(await createProject(workspace, { title: args[0], preset }));
+      return 0;
+    }
+    case "import": {
+      if (!args[1]) throw new Error("falta <archivo>");
+      console.log(await importRaw(projectDir(args[0]), args[1], values.link ? "link" : "copy"));
+      return 0;
+    }
+    case "run": {
+      const options: Record<string, string> = values.language ? { language: values.language } : {};
+      const state = await runPipeline(projectDir(args[0]), STAGES, {
+        only: values.only,
+        from: values.from,
+        force: values.force,
+        options,
+        onEvent: printEvent,
+      });
+      if (!failed(state) && state.review && !state.review.approved) {
+        console.log(`\nPreview listo: ${state.review.file}\nRevisa y ejecuta: pitlane approve ${args[0]}`);
+      }
+      return failed(state) ? 1 : 0;
+    }
+    case "status":
+      printStatus(await readState(projectDir(args[0])));
+      return 0;
+    case "approve": {
+      const dir = projectDir(args[0]);
+      await approve(dir);
+      console.log(`Aprobado. Ejecuta: pitlane render ${args[0]}`);
+      return 0;
+    }
+    case "render": {
+      const dir = projectDir(args[0]);
+      const state = await runPipeline(dir, [RENDER], { force: values.force, retries: 0, onEvent: printEvent });
+      if (!failed(state)) console.log(`\nListo en ${projectPaths(dir).final}`);
+      return failed(state) ? 1 : 0;
+    }
+    case "open":
+      execFileSync("open", [projectPaths(projectDir(args[0])).final]);
+      return 0;
+    default:
+      console.error(`comando desconocido: ${cmd}\n\n${USAGE}`);
+      return 1;
+  }
+}
+
+main().then(
+  (code) => process.exit(code),
+  (e: unknown) => {
+    console.error(`error: ${e instanceof Error ? e.message : String(e)}`);
+    process.exit(1);
+  },
+);

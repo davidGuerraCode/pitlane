@@ -1,0 +1,12 @@
+{
+  "name": "@pitlane/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "pitlane": "./src/main.ts"
+  },
+  "dependencies": {
+    "@pitlane/pipeline": "workspace:*"
+  }
+}
