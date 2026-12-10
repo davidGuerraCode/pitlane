@@ -1,0 +1,19 @@
+[project]
+name = "pitlane-workers"
+version = "0.0.0"
+description = "Pitlane media workers (transcription)"
+requires-python = ">=3.11"
+dependencies = ["mlx-whisper"]
+
+[project.scripts]
+pitlane-transcribe = "pitlane_workers.transcribe:main"
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pitlane_workers"]
