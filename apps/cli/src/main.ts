@@ -11,6 +11,7 @@ import {
   initWorkspace,
   projectPaths,
   readState,
+  writeState,
   RENDER,
   runPipeline,
   STAGES,
@@ -22,9 +23,10 @@ import {
 const USAGE = `pitlane — línea de producción de reels
 
   pitlane init
-  pitlane new "<título>" [--preset reel-hablado|rodada-con-musica]
+  pitlane new "<título>" [--preset reel-hablado|rodada-con-musica] [--language es|en]
   pitlane import <proyecto> <archivo> [--link]
   pitlane run <proyecto> [--only <etapa>] [--from <etapa>] [--force] [--language es|en]
+    (--language se guarda en project.yaml para las siguientes ejecuciones)
   pitlane status <proyecto>
   pitlane approve <proyecto>
   pitlane render <proyecto> [--force]
@@ -55,6 +57,13 @@ function projectDir(arg: string | undefined): string {
   const found = candidates.find((c) => existsSync(join(c, "project.yaml")));
   if (!found) throw new Error(`proyecto no encontrado: ${arg} (buscado en ${join(workspace, "projects")})`);
   return found;
+}
+
+function parseLanguage(): "es" | "en" | undefined {
+  const l = values.language;
+  if (l === undefined) return undefined;
+  if (l !== "es" && l !== "en") throw new Error(`idioma no soportado: ${l} (usa es o en)`);
+  return l;
 }
 
 function printEvent(e: RunnerEvent): void {
@@ -95,7 +104,7 @@ async function main(): Promise<number> {
       await initWorkspace(workspace);
       const preset = (values.preset ?? "reel-hablado") as Preset;
       if (preset !== "reel-hablado" && preset !== "rodada-con-musica") throw new Error(`preset desconocido: ${preset}`);
-      console.log(await createProject(workspace, { title: args[0], preset }));
+      console.log(await createProject(workspace, { title: args[0], preset, language: parseLanguage() }));
       return 0;
     }
     case "import": {
@@ -104,12 +113,13 @@ async function main(): Promise<number> {
       return 0;
     }
     case "run": {
-      const options: Record<string, string> = values.language ? { language: values.language } : {};
-      const state = await runPipeline(projectDir(args[0]), STAGES, {
+      const dir = projectDir(args[0]);
+      const language = parseLanguage();
+      if (language) await writeState(dir, { ...(await readState(dir)), language });
+      const state = await runPipeline(dir, STAGES, {
         only: values.only,
         from: values.from,
         force: values.force,
-        options,
         onEvent: printEvent,
       });
       if (!failed(state) && state.review && !state.review.approved) {

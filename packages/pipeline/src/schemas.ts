@@ -135,6 +135,8 @@ export type StageState = z.infer<typeof StageStateSchema>;
 export const ProjectStateSchema = z.object({
   title: z.string(),
   preset: z.string(),
+  /** Spoken language of the footage; drives transcription and fillers. */
+  language: z.enum(["es", "en"]).default("es"),
   createdAt: z.string(),
   stages: z.record(z.string(), StageStateSchema),
   review: z

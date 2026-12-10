@@ -79,24 +79,24 @@ export function slugify(title: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-export function initialState(title: string, preset: Preset): ProjectState {
+export function initialState(title: string, preset: Preset, language: "es" | "en" = "es"): ProjectState {
   const stages: ProjectState["stages"] = {};
   for (const name of STAGE_NAMES) {
     stages[name] = { status: "pending", inputHash: null, outputs: [], updatedAt: null, error: null, attempts: 0 };
   }
-  return { title, preset, createdAt: new Date().toISOString(), stages, review: null };
+  return { title, preset, language, createdAt: new Date().toISOString(), stages, review: null };
 }
 
 export async function createProject(
   root: string,
-  opts: { title: string; preset?: Preset; date?: string },
+  opts: { title: string; preset?: Preset; language?: "es" | "en"; date?: string },
 ): Promise<string> {
   const date = opts.date ?? new Date().toISOString().slice(0, 10);
   const base = join(root, "projects", `${date}-${slugify(opts.title) || "proyecto"}`);
   let dir = base;
   for (let n = 2; await exists(dir); n++) dir = `${base}-${n}`;
   for (const d of PROJECT_DIRS) await mkdir(join(dir, d), { recursive: true });
-  await writeFile(join(dir, "project.yaml"), stringify(initialState(opts.title, opts.preset ?? "reel-hablado")));
+  await writeFile(join(dir, "project.yaml"), stringify(initialState(opts.title, opts.preset ?? "reel-hablado", opts.language)));
   return dir;
 }
 

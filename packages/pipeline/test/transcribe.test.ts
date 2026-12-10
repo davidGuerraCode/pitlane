@@ -29,6 +29,19 @@ describe("transcribeArgs", () => {
   });
 });
 
+describe("transcribe language", () => {
+  it("comes from project.yaml, not from per-run options", async () => {
+    const { dir } = await fixtureProject();
+    await runPipeline(dir, [ingestStage], {});
+    const { readState, writeState } = await import("../src/state.ts");
+    expect((await readState(dir)).language).toBe("es");
+    await writeState(dir, { ...(await readState(dir)), language: "en" });
+    const parts = await transcribeStage.inputs(await makeContext(dir, "transcribe"));
+    expect(parts).toContain("en");
+    expect(parts).not.toContain("es");
+  });
+});
+
 describe("transcribeStage", () => {
   it("writes sorted word timestamps that contain the spoken words", async () => {
     const { dir } = await fixtureProject();
