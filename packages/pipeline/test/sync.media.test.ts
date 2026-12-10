@@ -89,7 +89,7 @@ describe("audio/video sync across many cuts", () => {
     const scriptPath = join(d, "g.txt");
     const g = buildGraph({
       media,
-      cuts: { keep, removed: [], outputDurationSec: 0 },
+      cuts: { keep, removed: [], outputDurationSec: 0, untranscribed: [] },
       grade: { camera: "unknown", technicalLut: null, creativeLut: null },
       audio,
       quality: "preview",

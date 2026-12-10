@@ -36,6 +36,13 @@ export const cutSilencesStage: Stage = {
       durationSec: media.durationSec,
       fillers: ctx.brand.brand.fillers,
     });
+    if (cuts.untranscribed.length > 0) {
+      const total = cuts.untranscribed.reduce((t, r) => t + (r.end - r.start), 0);
+      const where = cuts.untranscribed.map((r) => `${r.start.toFixed(1)}–${r.end.toFixed(1)} s`).join(", ");
+      ctx.warn(
+        `se conservaron ${total.toFixed(1)} s de audio sin transcribir (${where}); revisa transcript.json o el vocabulario`,
+      );
+    }
     if (cuts.keep.length === 0) throw new Error("cut-silences: nothing left to keep (no speech or sound detected)");
     await writeJson(cutsFile(ctx), CutsSchema, cuts);
     return [cutsFile(ctx), loudFile];

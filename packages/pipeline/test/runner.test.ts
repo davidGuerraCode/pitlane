@@ -126,6 +126,22 @@ describe("runPipeline", () => {
     expect(r.events).toEqual(["fail:bad"]);
   });
 
+  it("forwards stage warnings to the caller", async () => {
+    const dir = await project();
+    const warner: Stage = {
+      name: "warner",
+      version: 1,
+      inputs: async () => [],
+      run: async (ctx) => {
+        ctx.warn("kept 3.5 s of untranscribed audio");
+        return [];
+      },
+    };
+    const events: { type: string; detail?: string }[] = [];
+    await runPipeline(dir, [warner], { onEvent: (e) => events.push(e) });
+    expect(events).toContainEqual({ stage: "warner", type: "warn", detail: "kept 3.5 s of untranscribed audio" });
+  });
+
   it("writes a log file per stage run", async () => {
     const dir = await project();
     const state = await runPipeline(dir, fakeStages(), {});

@@ -78,7 +78,15 @@ describe("planCuts", () => {
       w("hoy", 7.92, 8.02),
       w("sale", 8.02, 8.28),
     ];
-    const cuts = planCuts({ words, loud: [{ start: 0, end: 9 }], durationSec: 9, fillers: FILLERS });
+    const cuts = planCuts({
+      words,
+      loud: [
+        { start: 3.6, end: 5.5 },
+        { start: 6.95, end: 8.3 },
+      ],
+      durationSec: 9,
+      fillers: FILLERS,
+    });
     expect(cuts.keep).toHaveLength(1);
     expect(cuts.keep[0]!.start).toBeGreaterThan(6.8);
   });
@@ -112,6 +120,50 @@ describe("planCuts", () => {
     ];
     const cuts = planCuts({ words, loud: [{ start: 0, end: 3.4 }], durationSec: 3.4, fillers: FILLERS });
     expect(cuts.removed.filter((r) => r.reason === "retake")).toHaveLength(1);
+  });
+
+  it("keeps long loud stretches Whisper did not transcribe and reports them", () => {
+    // Whisper stopped after the first sentence; the speech at 3.6–5.5 s and 7.0–9.6 s has no words.
+    const words = [w("Hola", 0, 0.2), w("a", 0.2, 0.34), w("todos,", 0.34, 0.56), w("canal.", 1.62, 2.2)];
+    const loud = [
+      { start: 0, end: 2.2 },
+      { start: 3.6, end: 5.5 },
+      { start: 7.0, end: 9.6 },
+    ];
+    const cuts = planCuts({ words, loud, durationSec: 10.8, fillers: FILLERS });
+    expect(round(cuts.untranscribed)).toEqual([
+      { start: 3.6, end: 5.5 },
+      { start: 7.0, end: 9.6 },
+    ]);
+    const kept = (t: number) => cuts.keep.some((k) => k.start <= t && t <= k.end);
+    expect(kept(4.5)).toBe(true);
+    expect(kept(8.0)).toBe(true);
+    expect(CutsSchema.safeParse(cuts).success).toBe(true);
+  });
+
+  it("still cuts short untranscribed noise and never restores removed fillers or retakes", () => {
+    const words = [
+      w("E,", 3.62, 4.14),
+      w("este,", 4.32, 4.6),
+      w("la", 4.82, 4.94),
+      w("ruta", 4.94, 5.16),
+      w("de", 5.16, 5.32),
+      w("hoy.", 5.32, 5.48),
+      w("La", 6.98, 7.5),
+      w("ruta", 7.5, 7.76),
+      w("de", 7.76, 7.92),
+      w("hoy", 7.92, 8.02),
+      w("sale", 8.02, 8.28),
+    ];
+    const loud = [
+      { start: 1.0, end: 1.4 }, // a cough: below the 1 s threshold
+      { start: 3.62, end: 5.48 }, // the abandoned take: has words, stays removed
+      { start: 6.98, end: 8.28 },
+    ];
+    const cuts = planCuts({ words, loud, durationSec: 9, fillers: FILLERS });
+    expect(cuts.untranscribed).toEqual([]);
+    expect(cuts.keep.some((k) => k.start < 1.4 && k.end > 1.0)).toBe(false);
+    expect(cuts.keep.some((k) => k.start < 5.4 && k.end > 4.0)).toBe(false);
   });
 
   it("keeps loud regions when there is no speech", () => {

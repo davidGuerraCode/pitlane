@@ -30,6 +30,7 @@ const cuts = {
   ],
   removed: [],
   outputDurationSec: 2,
+  untranscribed: [],
 };
 const grade = { camera: "unknown" as const, technicalLut: null, creativeLut: null };
 

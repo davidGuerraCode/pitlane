@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs";
 import { access, appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type LoadedBrand, loadBrand } from "./brand.ts";
@@ -11,6 +12,8 @@ export interface StageContext {
   brand: LoadedBrand;
   log: string;
   options: Record<string, string>;
+  /** Report something the user should know about a successful run (also written to the log). */
+  warn(message: string): void;
 }
 
 export interface Stage {
@@ -23,7 +26,7 @@ export interface Stage {
 
 export type RunnerEvent = {
   stage: string;
-  type: "skip" | "start" | "done" | "fail" | "retry";
+  type: "skip" | "start" | "done" | "fail" | "retry" | "warn";
   detail?: string;
   durationMs?: number;
 };
@@ -50,6 +53,7 @@ export async function makeContext(
   projectDir: string,
   stageName: string,
   options: Record<string, string> = {},
+  onWarn: (message: string) => void = () => {},
 ): Promise<StageContext> {
   const paths = projectPaths(projectDir);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
@@ -59,6 +63,7 @@ export async function makeContext(
     brand: await loadBrand(paths.workspaceRoot),
     log: join(paths.logs, `${stamp}-${stageName}.log`),
     options,
+    warn: onWarn,
   };
 }
 
@@ -95,7 +100,10 @@ export async function runPipeline(projectDir: string, stages: Stage[], opts: Run
 
   for (const [i, stage] of stages.entries()) {
     if (opts.only && stage.name !== opts.only) continue;
-    const ctx = await makeContext(projectDir, stage.name, opts.options);
+    const ctx = await makeContext(projectDir, stage.name, opts.options, (detail) => {
+      appendFileSync(ctx.log, `# warning: ${detail}\n`);
+      emit({ stage: stage.name, type: "warn", detail });
+    });
     let inputHash: string;
     try {
       inputHash = await computeInputHash(stage, ctx);
