@@ -21,6 +21,12 @@ describe("remapWords", () => {
     expect(remapWords([w("corte", 0.9, 1.1)], [{ start: 0, end: 1 }, { start: 3, end: 4 }])).toEqual([]);
   });
 
+  it("places words on the frame-snapped output timeline when fps is given", () => {
+    // keep 0–1.01 snaps to 0–1.0 (30 fps); 3.01–4 snaps to 3.0–4.0 → second range starts at output 1.0
+    const out = remapWords([w("ruta", 3.2, 3.5)], [{ start: 0, end: 1.01 }, { start: 3.01, end: 4 }], 30);
+    expect(+out[0]!.start.toFixed(3)).toBe(1.2);
+  });
+
   it("drops words that were cut", () => {
     expect(remapWords([w("eh", 1.5, 1.8)], [{ start: 0, end: 1 }, { start: 3, end: 4 }])).toEqual([]);
   });

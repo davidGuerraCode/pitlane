@@ -3,6 +3,8 @@ import { readJson, writeJson } from "../io.ts";
 import type { Stage, StageContext } from "../runner.ts";
 import { CaptionsSchema } from "../schemas.ts";
 import { cutsFile, loadCuts } from "./cut-silences.ts";
+import { snapKeep } from "./cuts-plan.ts";
+import { loadMedia, mediaFile } from "./ingest.ts";
 import { buildCaptions, remapWords } from "./remap.ts";
 import { loadTranscript, transcriptFile } from "./transcribe.ts";
 
@@ -16,6 +18,7 @@ export const captionsStage: Stage = {
     return [
       { file: transcriptFile(ctx) },
       { file: cutsFile(ctx) },
+      { file: mediaFile(ctx) },
       JSON.stringify(ctx.brand.captionStyle),
       ctx.brand.brand.vocabulary.join("|"),
     ];
@@ -23,9 +26,15 @@ export const captionsStage: Stage = {
   async run(ctx) {
     const transcript = await loadTranscript(ctx);
     const cuts = await loadCuts(ctx);
-    const words = remapWords(transcript.words, cuts.keep);
-    const captions = buildCaptions(words, ctx.brand.captionStyle, ctx.brand.brand.vocabulary, cuts.outputDurationSec);
+    const { fps } = await loadMedia(ctx);
+    const words = remapWords(transcript.words, cuts.keep, fps);
+    const captions = buildCaptions(words, ctx.brand.captionStyle, ctx.brand.brand.vocabulary, outputDuration(cuts.keep, fps));
     await writeJson(captionsFile(ctx), CaptionsSchema, captions);
     return [captionsFile(ctx)];
   },
 };
+
+/** Duration of the rendered reel: the frame-snapped keep ranges. */
+export function outputDuration(keep: { start: number; end: number }[], fps: number): number {
+  return snapKeep(keep, fps).reduce((s, k) => s + (k.end - k.start), 0);
+}

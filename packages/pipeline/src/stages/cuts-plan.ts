@@ -167,3 +167,14 @@ export function parseAutoEditorV1(json: unknown): Range[] {
   const fps = num! / (den || 1);
   return mergeRanges(j.chunks.filter(([, , speed]) => speed === 1).map(([a, b]) => ({ start: a / fps, end: b / fps })));
 }
+
+/**
+ * Round keep ranges to the output frame grid so video (frame-accurate) and audio (sample-accurate)
+ * cut the same instants; merges ranges that touch and drops ranges shorter than a frame.
+ */
+export function snapKeep(keep: Range[], fps: number): Range[] {
+  const snapped = keep
+    .map((k) => ({ start: Math.round(k.start * fps) / fps, end: Math.round(k.end * fps) / fps }))
+    .filter((k) => k.end > k.start);
+  return mergeRanges(snapped);
+}

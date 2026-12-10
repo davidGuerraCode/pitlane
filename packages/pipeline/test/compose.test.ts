@@ -22,8 +22,8 @@ const grade = { camera: "unknown" as const, technicalLut: null, creativeLut: nul
 describe("buildGraph", () => {
   it("selects the keep ranges in video and audio, final quality uses libx264 + faststart", () => {
     const g = buildGraph({ media, cuts, grade, audio, quality: "final", overlay: "/o.mov", music: null, out: "/f.mp4", scriptPath: "/g.txt" });
-    expect(g.filterScript).toContain("select='between(t,0,1)+between(t,2,3)'");
-    expect(g.filterScript).toContain("aselect='between(t,0,1)+between(t,2,3)'");
+    expect(g.filterScript).toContain("select='gte(t,-0.016667)*lt(t,0.983333)+gte(t,1.983333)*lt(t,2.983333)'");
+    expect(g.filterScript).toContain("aselect='gte(t,0)*lt(t,1)+gte(t,2)*lt(t,3)'");
     expect(g.filterScript).toContain("crop=1080:1920");
     expect(g.args).toContain("libx264");
     expect(g.args).toContain("+faststart");

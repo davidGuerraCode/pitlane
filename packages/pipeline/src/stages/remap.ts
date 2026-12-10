@@ -1,19 +1,23 @@
 import type { Captions, CaptionStyle, Range, Word } from "../schemas.ts";
 import { normalizeWord } from "./cuts-plan.ts";
 
-/** Map words from source time to the cut (output) timeline. Words not fully inside one keep range are dropped. */
-export function remapWords(words: Word[], keep: Range[]): Word[] {
+/**
+ * Map words from source time to the cut (output) timeline. Words not fully inside one keep range are dropped.
+ * With `fps`, range offsets follow the frame-snapped ranges compose actually renders (see snapKeep).
+ */
+export function remapWords(words: Word[], keep: Range[], fps?: number): Word[] {
+  const snap = (t: number) => (fps ? Math.round(t * fps) / fps : t);
   const out: Word[] = [];
   let offset = 0;
   const offsets = keep.map((k) => {
     const o = offset;
-    offset += k.end - k.start;
+    offset += Math.max(0, snap(k.end) - snap(k.start));
     return o;
   });
   for (const w of words) {
     const i = keep.findIndex((k) => w.start >= k.start && w.end <= k.end);
     if (i < 0) continue;
-    const shift = offsets[i]! - keep[i]!.start;
+    const shift = offsets[i]! - snap(keep[i]!.start);
     out.push({ ...w, start: w.start + shift, end: w.end + shift });
   }
   return out;

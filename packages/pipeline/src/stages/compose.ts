@@ -7,9 +7,10 @@ import { computeInputHash, type Stage, type StageContext } from "../runner.ts";
 import type { AudioPlan, Cuts, Grade, Media } from "../schemas.ts";
 import { hashInputs, readState, writeState, type HashPart } from "../state.ts";
 import { audioFile, audioFilter, audioStage, loadAudio } from "./audio.ts";
-import { captionsFile, captionsStage, loadCaptions } from "./captions.ts";
+import { captionsFile, captionsStage, loadCaptions, outputDuration } from "./captions.ts";
 import { colorStage, gradeFile, loadGrade, lutFilter } from "./color.ts";
 import { cutsFile, cutSilencesStage, loadCuts } from "./cut-silences.ts";
+import { snapKeep } from "./cuts-plan.ts";
 import { ingestStage, loadMedia, mediaFile } from "./ingest.ts";
 import { transcribeStage } from "./transcribe.ts";
 
@@ -33,11 +34,16 @@ const num = (n: number) => Number(n.toFixed(6)).toString();
 
 /** One ffmpeg pass: cuts → CFR → LUTs → 9:16 crop → caption overlay; voice cut → music duck → loudnorm. */
 export function buildGraph(o: GraphOptions): { args: string[]; filterScript: string } {
-  const expr = o.cuts.keep.map((k) => `between(t,${num(k.start)},${num(k.end)})`).join("+");
+  // Frame-grid ranges; video keeps frames with start ≤ t < end, audio is cut in 64-sample chunks.
+  const keep = snapKeep(o.cuts.keep, o.media.fps);
+  const outDur = keep.reduce((s, k) => s + (k.end - k.start), 0);
+  const half = 0.5 / o.media.fps;
+  const vexpr = keep.map((k) => `gte(t,${num(k.start - half)})*lt(t,${num(k.end - half)})`).join("+");
+  const aexpr = keep.map((k) => `gte(t,${num(k.start)})*lt(t,${num(k.end)})`).join("+");
   const lut = lutFilter(o.grade);
   const video = [
     `fps=${o.media.fps}`,
-    `select='${expr}'`,
+    `select='${vexpr}'`,
     "setpts=N/FRAME_RATE/TB",
     ...(lut ? [lut] : []),
     `scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase`,
@@ -49,8 +55,8 @@ export function buildGraph(o: GraphOptions): { args: string[]; filterScript: str
   const filterScript = [
     `[0:v]${video}[v0]`,
     `[v0][1:v]overlay=format=auto:shortest=0${post},format=yuv420p[vout]`,
-    `[0:a]aselect='${expr}',asetpts=N/SR/TB[va]`,
-    audioFilter(o.audio, musicIndex, o.cuts.outputDurationSec),
+    `[0:a]asetnsamples=n=64:p=0,aselect='${aexpr}',asetpts=N/SR/TB[va]`,
+    audioFilter(o.audio, musicIndex, Number(outDur.toFixed(6))),
   ].join(";\n");
 
   const codec =
@@ -69,7 +75,7 @@ export function buildGraph(o: GraphOptions): { args: string[]; filterScript: str
     ...codec,
     "-map_metadata", "-1",
     "-movflags", "+faststart",
-    "-t", num(o.cuts.outputDurationSec),
+    "-t", num(outDur),
     o.out,
   ];
   return { args, filterScript };
@@ -104,7 +110,7 @@ async function ensureOverlay(ctx: StageContext, durationSec: number, fps: number
 
 async function compose(ctx: StageContext, quality: GraphOptions["quality"], out: string): Promise<void> {
   const [media, cuts, grade, audio] = await Promise.all([loadMedia(ctx), loadCuts(ctx), loadGrade(ctx), loadAudio(ctx)]);
-  const overlay = await ensureOverlay(ctx, cuts.outputDurationSec, media.fps);
+  const overlay = await ensureOverlay(ctx, outputDuration(cuts.keep, media.fps), media.fps);
   const scriptPath = join(ctx.paths.work, `graph-${quality}.txt`);
   const g = buildGraph({ media, cuts, grade, audio, quality, overlay, music: audio.music?.file ?? null, out, scriptPath });
   await writeFile(scriptPath, g.filterScript);
@@ -165,8 +171,8 @@ export const renderStage: Stage = {
     const out = join(ctx.paths.final, `${name}.mp4`);
     const thumb = join(ctx.paths.final, `${name}.jpg`);
     await compose(ctx, "final", out);
-    const cuts = await loadCuts(ctx);
-    await run("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-ss", num(Math.min(1, cuts.outputDurationSec / 2)), "-i", out, "-frames:v", "1", "-q:v", "2", thumb], {
+    const [cuts, media] = await Promise.all([loadCuts(ctx), loadMedia(ctx)]);
+    await run("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-ss", num(Math.min(1, outputDuration(cuts.keep, media.fps) / 2)), "-i", out, "-frames:v", "1", "-q:v", "2", thumb], {
       log: ctx.log,
     });
     return [out, thumb];
