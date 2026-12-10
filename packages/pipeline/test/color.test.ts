@@ -31,6 +31,23 @@ describe("lutFilter", () => {
   });
 });
 
+describe("lutFilter escaping", () => {
+  it("works in ffmpeg for a path with an apostrophe and spaces", async () => {
+    const { mkdtemp, mkdir } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const d = join(await mkdtemp(join(tmpdir(), "pitlane-esc-")), "it's my dir");
+    await mkdir(d);
+    const lut = join(d, "Kodak D'Light.cube");
+    await copyFile(fx("warm.cube"), lut);
+    const f = lutFilter({ camera: "unknown", technicalLut: null, creativeLut: lut });
+    const script = join(d, "g.txt");
+    await writeFile(script, `[0:v]${f}[v]`);
+    for (const graphArgs of [["-filter_complex", `[0:v]${f}[v]`], ["-/filter_complex", script]]) {
+      execFileSync("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=1", "-t", "1", ...graphArgs, "-map", "[v]", "-f", "null", "-"]);
+    }
+  });
+});
+
 describe("colorStage", () => {
   it("writes null LUTs for an unknown camera without creative LUT", async () => {
     const { dir } = await fixtureProject();

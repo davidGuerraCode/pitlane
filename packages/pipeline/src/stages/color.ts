@@ -9,9 +9,12 @@ import { loadMedia, mediaFile } from "./ingest.ts";
 export const gradeFile = (ctx: StageContext) => join(ctx.paths.work, "grade.json");
 export const loadGrade = (ctx: StageContext) => readJson(gradeFile(ctx), GradeSchema);
 
-/** Escape a path for use inside a single-quoted ffmpeg filter argument. */
+/**
+ * Escape a path for a single-quoted filter option value. A filtergraph is parsed twice (graph, then filter
+ * options), so a quote is closed, emitted as `\\\'` (survives both levels) and reopened.
+ */
 export function filterPath(p: string): string {
-  return p.replace(/\\/g, "\\\\").replace(/'/g, "'\\\\''");
+  return p.replace(/\\/g, "\\\\\\\\").replace(/'/g, "'\\\\\\''");
 }
 
 /** Technical (log → Rec.709) LUT first, then the brand's creative LUT. "" when neither applies. */
