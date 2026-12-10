@@ -1,0 +1,75 @@
+import { join } from "node:path";
+import { ffprobe, run } from "../exec.ts";
+import { readJson, sourceFile, writeJson } from "../io.ts";
+import type { Stage, StageContext } from "../runner.ts";
+import { MediaSchema, type Brand, type Camera, type Media } from "../schemas.ts";
+
+type ProbeStream = { codec_type?: string; codec_name?: string; width?: number; height?: number; r_frame_rate?: string; avg_frame_rate?: string; tags?: Record<string, string> };
+type Probe = { streams?: ProbeStream[]; format?: { duration?: string; tags?: Record<string, string> } };
+
+function tagSets(probe: Probe): Record<string, string>[] {
+  return [probe.format?.tags ?? {}, ...(probe.streams ?? []).map((s) => s.tags ?? {})];
+}
+
+/** First rule whose every match key is found (case-insensitive substring) in format or any stream tags. */
+export function detectCamera(probe: unknown, rules: Brand["cameras"]): Camera {
+  const sets = tagSets(probe as Probe).map(
+    (t) => new Map(Object.entries(t).map(([k, v]) => [k.toLowerCase(), String(v).toLowerCase()])),
+  );
+  for (const rule of rules) {
+    const ok = Object.entries(rule.match).every(([k, v]) =>
+      sets.some((s) => s.get(k.toLowerCase())?.includes(v.toLowerCase())),
+    );
+    if (ok) return rule.id;
+  }
+  return "unknown";
+}
+
+function rate(r: string | undefined): number {
+  const [n, d] = (r ?? "0/1").split("/").map(Number);
+  return d ? n! / d : 0;
+}
+
+export const mediaFile = (ctx: StageContext) => join(ctx.paths.work, "media.json");
+export const loadMedia = (ctx: StageContext) => readJson(mediaFile(ctx), MediaSchema);
+
+export const ingestStage: Stage = {
+  name: "ingest",
+  version: 1,
+  async inputs(ctx) {
+    return [{ file: await sourceFile(ctx.paths.raw) }, JSON.stringify(ctx.brand.brand.cameras)];
+  },
+  async run(ctx) {
+    const source = await sourceFile(ctx.paths.raw);
+    const probe = (await ffprobe(source, ctx.log)) as Probe;
+    const video = probe.streams?.find((s) => s.codec_type === "video");
+    if (!video) throw new Error("ingest: source has no video stream");
+    if (!probe.streams?.some((s) => s.codec_type === "audio")) throw new Error("ingest: source has no audio stream");
+
+    const avg = rate(video.avg_frame_rate);
+    const fps = Math.round(avg * 100) / 100 || rate(video.r_frame_rate);
+    const durationSec = Number(probe.format?.duration);
+    const w = ctx.paths.work;
+    const media: Media = {
+      source,
+      proxy: join(w, "proxy.mp4"),
+      audioWav: join(w, "audio.wav"),
+      thumbnail: join(w, "thumb.jpg"),
+      camera: detectCamera(probe, ctx.brand.brand.cameras),
+      width: video.width ?? 0,
+      height: video.height ?? 0,
+      fps,
+      vfr: video.r_frame_rate !== video.avg_frame_rate,
+      durationSec,
+      videoCodec: video.codec_name ?? "unknown",
+    };
+
+    const q = ["-hide_banner", "-loglevel", "error", "-y"];
+    await run("ffmpeg", [...q, "-i", source, "-vf", `fps=${fps},scale=-2:720`, "-c:v", "h264_videotoolbox", "-b:v", "4M", "-c:a", "aac", "-b:a", "128k", media.proxy], { log: ctx.log });
+    await run("ffmpeg", [...q, "-i", source, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", media.audioWav], { log: ctx.log });
+    await run("ffmpeg", [...q, "-ss", String(durationSec * 0.1), "-i", source, "-frames:v", "1", "-q:v", "3", media.thumbnail], { log: ctx.log });
+
+    await writeJson(mediaFile(ctx), MediaSchema, media);
+    return [mediaFile(ctx), media.proxy, media.audioWav, media.thumbnail];
+  },
+};

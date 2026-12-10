@@ -1,0 +1,10 @@
+{
+  "streams": [
+    { "codec_type": "video", "codec_name": "prores", "color_transfer": "unknown", "tags": { "handler_name": "Core Media Video" } },
+    { "codec_type": "audio", "codec_name": "pcm_s16le" }
+  ],
+  "format": {
+    "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+    "tags": { "com.apple.quicktime.make": "Apple", "com.apple.quicktime.model": "iPhone 15 Pro" }
+  }
+}

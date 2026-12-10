@@ -109,6 +109,23 @@ describe("runPipeline", () => {
     expect(persisted.stages.b?.status).toBe("failed");
   });
 
+  it("marks a stage failed when computing its inputs throws", async () => {
+    const dir = await project();
+    const bad: Stage = {
+      name: "bad",
+      version: 1,
+      inputs: async () => {
+        throw new Error("bad: no input");
+      },
+      run: async () => [],
+    };
+    const r = recorder();
+    const state = await runPipeline(dir, [bad], { onEvent: r.onEvent });
+    expect(state.stages.bad?.status).toBe("failed");
+    expect(state.stages.bad?.error).toBe("bad: no input");
+    expect(r.events).toEqual(["fail:bad"]);
+  });
+
   it("writes a log file per stage run", async () => {
     const dir = await project();
     const state = await runPipeline(dir, fakeStages(), {});

@@ -89,7 +89,15 @@ export async function runPipeline(projectDir: string, stages: Stage[], opts: Run
   for (const [i, stage] of stages.entries()) {
     if (opts.only && stage.name !== opts.only) continue;
     const ctx = await makeContext(projectDir, stage.name, opts.options);
-    const inputHash = await computeInputHash(stage, ctx);
+    let inputHash: string;
+    try {
+      inputHash = await computeInputHash(stage, ctx);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      state = await updateStage(projectDir, stage.name, { status: "failed", error: message });
+      emit({ stage: stage.name, type: "fail", detail: message });
+      return state;
+    }
     const prev = state.stages[stage.name] ?? EMPTY;
     const forced = opts.force || opts.only === stage.name || (fromIndex >= 0 && i >= fromIndex);
     const upToDate =
