@@ -1,7 +1,7 @@
 import { access, chmod, copyFile, mkdir, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { stringify } from "yaml";
-import { STAGE_NAMES, type ProjectState } from "./schemas.ts";
+import { type ProjectState, STAGE_NAMES } from "./schemas.ts";
 
 export type Preset = "reel-hablado" | "rodada-con-musica";
 
@@ -96,7 +96,10 @@ export async function createProject(
   let dir = base;
   for (let n = 2; await exists(dir); n++) dir = `${base}-${n}`;
   for (const d of PROJECT_DIRS) await mkdir(join(dir, d), { recursive: true });
-  await writeFile(join(dir, "project.yaml"), stringify(initialState(opts.title, opts.preset ?? "reel-hablado", opts.language)));
+  await writeFile(
+    join(dir, "project.yaml"),
+    stringify(initialState(opts.title, opts.preset ?? "reel-hablado", opts.language)),
+  );
   return dir;
 }
 

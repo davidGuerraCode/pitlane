@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { STAGE_NAMES } from "@pitlane/pipeline";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { STAGE_NAMES } from "@pitlane/pipeline";
 
 const SKILLS = resolve(import.meta.dirname, "../../../skills");
 const COMMANDS = ["init", "new", "import", "run", "status", "approve", "render", "open"];

@@ -1,6 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
-import { AbsoluteFill, Sequence, cancelRender, continueRender, delayRender, useCurrentFrame, useVideoConfig } from "remotion";
 import { createTikTokStyleCaptions, type TikTokPage } from "@remotion/captions";
+import { useEffect, useMemo, useState } from "react";
+import {
+  AbsoluteFill,
+  cancelRender,
+  continueRender,
+  delayRender,
+  Sequence,
+  useCurrentFrame,
+  useVideoConfig,
+} from "remotion";
 import type { Captions } from "../../pipeline/src/schemas.ts";
 
 export type OverlayProps = {
@@ -76,7 +84,10 @@ export function CaptionsOverlay({ captions, fontDataUrl }: OverlayProps) {
       }).pages,
     [captions],
   );
-  const highlighted = useMemo(() => new Set(captions.captions.filter((c) => c.highlight).map((c) => c.startMs)), [captions]);
+  const highlighted = useMemo(
+    () => new Set(captions.captions.filter((c) => c.highlight).map((c) => c.startMs)),
+    [captions],
+  );
   return (
     <AbsoluteFill style={{ backgroundColor: "transparent" }}>
       {pages.map((page, i) => {

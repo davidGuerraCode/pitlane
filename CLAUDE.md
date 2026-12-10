@@ -3,6 +3,7 @@
 Local-first reel production pipeline. Spec: `docs/PRD.md`. Current phase plan: `docs/superpowers/plans/2026-12-09-fase-0-pipeline-cli.md`.
 
 ## Layout
+
 - `packages/pipeline` — Zod contracts (`src/schemas.ts`), workspace/project layout, `project.yaml` state + input hashing, runner, stages (`src/stages/*`).
 - `packages/render` — Remotion project; renders only the transparent caption layer.
 - `workers/` — uv Python project (`pitlane-transcribe`, mlx-whisper).
@@ -10,12 +11,19 @@ Local-first reel production pipeline. Spec: `docs/PRD.md`. Current phase plan: `
 - `skills/<stage>/SKILL.md` — how an agent operates each stage.
 
 ## Commands
-- `pnpm test` — unit + fixture tests (needs ffmpeg, auto-editor, uv; first run downloads whisper-base).
-- `pnpm test:e2e` — full CLI flow on the synthetic fixture.
-- `pnpm typecheck`
-- `uv run --project workers pytest -q workers/tests`
+
+- `pnpm check` — lint + format check (Biome), typecheck, unit tests. Run before committing.
+- `pnpm format` — apply Biome formatting and safe fixes.
+- `pnpm test` — unit tests (pure logic, run anywhere).
+- `pnpm test:media` — `*.media.test.ts`: need macOS + ffmpeg 7.1+, auto-editor, `say`, mlx-whisper, Remotion.
+- `pnpm test:e2e` — full CLI flow on the synthetic fixture (macOS).
+- `uv run --project workers ruff check workers && uv run --project workers ruff format --check workers && uv run --project workers pytest -q workers/tests`
+
+CI (`.github/workflows/ci.yml`): Linux jobs run lint/typecheck/unit and the Python checks; a macOS job runs media + e2e.
+A new test that shells out to ffmpeg/say/mlx/Remotion belongs in a `*.media.test.ts` file.
 
 ## Rules
+
 - Node 24 runs TS directly: erasable syntax only, explicit `.ts`/`.tsx` import extensions.
 - Stages never write to `01_raw/`; they write JSON decisions to `02_work/`, validated with their schema on read and write. Only preview/render produce media from the source.
 - A stage's `inputs()` must list every file/value it depends on — that is what makes re-runs incremental.

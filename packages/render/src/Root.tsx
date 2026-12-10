@@ -12,7 +12,13 @@ export function Root() {
       height={1920}
       fps={30}
       durationInFrames={30}
-      defaultProps={{ captions: { style: {} as OverlayProps["captions"]["style"], captions: [] }, fontDataUrl: null, durationSec: 1 } satisfies OverlayProps}
+      defaultProps={
+        {
+          captions: { style: {} as OverlayProps["captions"]["style"], captions: [] },
+          fontDataUrl: null,
+          durationSec: 1,
+        } satisfies OverlayProps
+      }
       calculateMetadata={({ props }) => ({ props })}
     />
   );

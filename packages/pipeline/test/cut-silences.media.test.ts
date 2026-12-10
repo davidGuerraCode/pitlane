@@ -1,11 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ingestStage } from "../src/stages/ingest.ts";
-import { transcribeStage } from "../src/stages/transcribe.ts";
-import { cutSilencesStage } from "../src/stages/cut-silences.ts";
 import { runPipeline } from "../src/runner.ts";
 import { CutsSchema, MediaSchema } from "../src/schemas.ts";
+import { cutSilencesStage } from "../src/stages/cut-silences.ts";
+import { ingestStage } from "../src/stages/ingest.ts";
+import { transcribeStage } from "../src/stages/transcribe.ts";
 import { fixtureProject } from "./helpers/fixture.ts";
 
 process.env.PITLANE_WHISPER_MODEL ??= "mlx-community/whisper-base-mlx";

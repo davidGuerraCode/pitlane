@@ -1,10 +1,10 @@
-import { mkdtemp, writeFile, utimes, mkdir } from "node:fs/promises";
 import fs from "node:fs";
+import { mkdir, mkdtemp, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { ExecError, run } from "../src/exec.ts";
 import { hashInputs } from "../src/state.ts";
-import { run, ExecError } from "../src/exec.ts";
 
 describe("hashInputs", () => {
   it("hashes regular files by content", async () => {

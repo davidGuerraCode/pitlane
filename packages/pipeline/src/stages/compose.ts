@@ -5,11 +5,11 @@ import { run } from "../exec.ts";
 import { sourceFile } from "../io.ts";
 import { computeInputHash, type Stage, type StageContext } from "../runner.ts";
 import type { AudioPlan, Cuts, Grade, Media } from "../schemas.ts";
-import { hashInputs, readState, writeState, type HashPart } from "../state.ts";
+import { type HashPart, hashInputs, readState, writeState } from "../state.ts";
 import { audioFile, audioFilter, audioStage, loadAudio } from "./audio.ts";
 import { captionsFile, captionsStage, loadCaptions, outputDuration } from "./captions.ts";
 import { colorStage, gradeFile, loadGrade, lutFilter } from "./color.ts";
-import { cutsFile, cutSilencesStage, loadCuts } from "./cut-silences.ts";
+import { cutSilencesStage, cutsFile, loadCuts } from "./cut-silences.ts";
 import { snapKeep } from "./cuts-plan.ts";
 import { ingestStage, loadMedia, mediaFile } from "./ingest.ts";
 import { transcribeStage } from "./transcribe.ts";
@@ -61,21 +61,52 @@ export function buildGraph(o: GraphOptions): { args: string[]; filterScript: str
 
   const codec =
     o.quality === "final"
-      ? ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
-         "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact"]
+      ? [
+          "-c:v",
+          "libx264",
+          "-preset",
+          "medium",
+          "-crf",
+          "18",
+          "-c:a",
+          "aac",
+          "-b:a",
+          "192k",
+          "-ar",
+          "48000",
+          "-fflags",
+          "+bitexact",
+          "-flags:v",
+          "+bitexact",
+          "-flags:a",
+          "+bitexact",
+        ]
       : ["-c:v", "h264_videotoolbox", "-b:v", "3M", "-c:a", "aac", "-b:a", "128k", "-ar", "48000"];
   const args = [
-    "-hide_banner", "-loglevel", "error", "-y",
-    "-i", o.media.source,
-    "-i", o.overlay,
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-y",
+    "-i",
+    o.media.source,
+    "-i",
+    o.overlay,
     ...(o.music ? ["-stream_loop", "-1", "-i", o.music] : []),
-    "-/filter_complex", o.scriptPath,
-    "-map", "[vout]", "-map", "[aout]",
-    "-r", String(o.media.fps),
+    "-/filter_complex",
+    o.scriptPath,
+    "-map",
+    "[vout]",
+    "-map",
+    "[aout]",
+    "-r",
+    String(o.media.fps),
     ...codec,
-    "-map_metadata", "-1",
-    "-movflags", "+faststart",
-    "-t", num(outDur),
+    "-map_metadata",
+    "-1",
+    "-movflags",
+    "+faststart",
+    "-t",
+    num(outDur),
     o.out,
   ];
   return { args, filterScript };
@@ -86,7 +117,9 @@ async function composeInputs(ctx: StageContext): Promise<HashPart[]> {
   const grade = await loadGrade(ctx);
   const audio = await loadAudio(ctx);
   const font = ctx.brand.captionStyle.fontFile ? ctx.brand.resolve(ctx.brand.captionStyle.fontFile) : null;
-  const files = [grade.technicalLut, grade.creativeLut, audio.music?.file ?? null, font].filter((f): f is string => f !== null);
+  const files = [grade.technicalLut, grade.creativeLut, audio.music?.file ?? null, font].filter(
+    (f): f is string => f !== null,
+  );
   return [
     { file: await sourceFile(ctx.paths.raw) },
     ...[mediaFile, cutsFile, gradeFile, captionsFile, audioFile].map((f) => ({ file: f(ctx) })),
@@ -100,20 +133,48 @@ async function ensureOverlay(ctx: StageContext, durationSec: number, fps: number
   const out = join(ctx.paths.work, "captions-overlay.mov");
   const stamp = join(ctx.paths.work, "captions-overlay.hash");
   const fontFile = ctx.brand.captionStyle.fontFile ? ctx.brand.resolve(ctx.brand.captionStyle.fontFile) : "";
-  const hash = await hashInputs([{ file: captionsFile(ctx) }, String(durationSec), String(fps), ...(fontFile ? [{ file: fontFile }] : [])]);
+  const hash = await hashInputs([
+    { file: captionsFile(ctx) },
+    String(durationSec),
+    String(fps),
+    ...(fontFile ? [{ file: fontFile }] : []),
+  ]);
   const previous = await readFile(stamp, "utf8").catch(() => "");
   if (previous !== hash) {
-    await renderOverlay({ captions: await loadCaptions(ctx), durationSec, width: OUT_W, height: OUT_H, fps, out, fontPath: fontFile });
+    await renderOverlay({
+      captions: await loadCaptions(ctx),
+      durationSec,
+      width: OUT_W,
+      height: OUT_H,
+      fps,
+      out,
+      fontPath: fontFile,
+    });
     await writeFile(stamp, hash);
   }
   return out;
 }
 
 async function compose(ctx: StageContext, quality: GraphOptions["quality"], out: string): Promise<void> {
-  const [media, cuts, grade, audio] = await Promise.all([loadMedia(ctx), loadCuts(ctx), loadGrade(ctx), loadAudio(ctx)]);
+  const [media, cuts, grade, audio] = await Promise.all([
+    loadMedia(ctx),
+    loadCuts(ctx),
+    loadGrade(ctx),
+    loadAudio(ctx),
+  ]);
   const overlay = await ensureOverlay(ctx, outputDuration(cuts.keep, media.fps), media.fps);
   const scriptPath = join(ctx.paths.work, `graph-${quality}.txt`);
-  const g = buildGraph({ media, cuts, grade, audio, quality, overlay, music: audio.music?.file ?? null, out, scriptPath });
+  const g = buildGraph({
+    media,
+    cuts,
+    grade,
+    audio,
+    quality,
+    overlay,
+    music: audio.music?.file ?? null,
+    out,
+    scriptPath,
+  });
   await writeFile(scriptPath, g.filterScript);
   await run("ffmpeg", g.args, { log: ctx.log });
 }
@@ -167,15 +228,34 @@ export const renderStage: Stage = {
   async run(ctx) {
     const { review } = await readState(ctx.projectDir);
     if (!review?.approved) throw new Error("render: latest preview not approved");
-    if (!(await previewIsCurrent(ctx, review.inputHash))) throw new Error("render: preview is stale, run preview again");
+    if (!(await previewIsCurrent(ctx, review.inputHash)))
+      throw new Error("render: preview is stale, run preview again");
     const name = finalName(ctx);
     const out = join(ctx.paths.final, `${name}.mp4`);
     const thumb = join(ctx.paths.final, `${name}.jpg`);
     await compose(ctx, "final", out);
     const [cuts, media] = await Promise.all([loadCuts(ctx), loadMedia(ctx)]);
-    await run("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-ss", num(Math.min(1, outputDuration(cuts.keep, media.fps) / 2)), "-i", out, "-frames:v", "1", "-q:v", "2", thumb], {
-      log: ctx.log,
-    });
+    await run(
+      "ffmpeg",
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-ss",
+        num(Math.min(1, outputDuration(cuts.keep, media.fps) / 2)),
+        "-i",
+        out,
+        "-frames:v",
+        "1",
+        "-q:v",
+        "2",
+        thumb,
+      ],
+      {
+        log: ctx.log,
+      },
+    );
     return [out, thumb];
   },
 };

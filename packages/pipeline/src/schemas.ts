@@ -63,9 +63,7 @@ export const CutsSchema = z.object({
       }
     }
   }),
-  removed: z.array(
-    z.object({ range: RangeSchema, reason: z.enum(["silence", "filler", "retake"]) }),
-  ),
+  removed: z.array(z.object({ range: RangeSchema, reason: z.enum(["silence", "filler", "retake"]) })),
   outputDurationSec: z.number().nonnegative(),
 });
 export type Cuts = z.infer<typeof CutsSchema>;

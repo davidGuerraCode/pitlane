@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { run } from "../exec.ts";
 import { readJson, writeJson } from "../io.ts";
 import type { Stage, StageContext } from "../runner.ts";
-import { GradeSchema, type Grade } from "../schemas.ts";
+import { type Grade, GradeSchema } from "../schemas.ts";
 import { loadMedia, mediaFile } from "./ingest.ts";
 
 export const gradeFile = (ctx: StageContext) => join(ctx.paths.work, "grade.json");
@@ -58,9 +58,27 @@ export const colorStage: Stage = {
     const compare = join(ctx.paths.work, "grade-compare.jpg");
     const lut = lutFilter(grade) || "null";
     const graph = `[0:v]scale=1080:-2,split[a][b];[b]${lut}[g];[a]crop=iw/2:ih:0:0[l];[g]crop=iw/2:ih:iw/2:0[r];[l][r]hstack`;
-    await run("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-i", media.thumbnail, "-filter_complex", graph, "-frames:v", "1", "-q:v", "3", compare], {
-      log: ctx.log,
-    });
+    await run(
+      "ffmpeg",
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        media.thumbnail,
+        "-filter_complex",
+        graph,
+        "-frames:v",
+        "1",
+        "-q:v",
+        "3",
+        compare,
+      ],
+      {
+        log: ctx.log,
+      },
+    );
     await writeJson(gradeFile(ctx), GradeSchema, grade);
     return [gradeFile(ctx), compare];
   },

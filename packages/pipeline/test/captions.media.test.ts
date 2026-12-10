@@ -1,12 +1,12 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ingestStage } from "../src/stages/ingest.ts";
-import { transcribeStage } from "../src/stages/transcribe.ts";
-import { cutSilencesStage } from "../src/stages/cut-silences.ts";
-import { captionsStage } from "../src/stages/captions.ts";
 import { runPipeline } from "../src/runner.ts";
 import { CaptionsSchema, CutsSchema } from "../src/schemas.ts";
+import { captionsStage } from "../src/stages/captions.ts";
+import { cutSilencesStage } from "../src/stages/cut-silences.ts";
+import { ingestStage } from "../src/stages/ingest.ts";
+import { transcribeStage } from "../src/stages/transcribe.ts";
 import { fixtureProject } from "./helpers/fixture.ts";
 
 process.env.PITLANE_WHISPER_MODEL ??= "mlx-community/whisper-base-mlx";
@@ -16,7 +16,9 @@ describe("captionsStage on the fixture", () => {
     const { root, dir } = await fixtureProject();
     const brandFile = join(root, "brand-kit", "brand.yaml");
     await writeFile(brandFile, (await readFile(brandFile, "utf8")).replace("vocabulary: []", "vocabulary: [Madrid]"));
-    const state = await runPipeline(dir, [ingestStage, transcribeStage, cutSilencesStage, captionsStage], { retries: 0 });
+    const state = await runPipeline(dir, [ingestStage, transcribeStage, cutSilencesStage, captionsStage], {
+      retries: 0,
+    });
     expect(state.stages.captions?.error ?? null).toBeNull();
     const work = join(dir, "02_work");
     const cuts = CutsSchema.parse(JSON.parse(await readFile(join(work, "cuts.json"), "utf8")));

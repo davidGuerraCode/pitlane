@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "yaml";
-import { BrandSchema, CaptionStyleSchema, type Brand, type CaptionStyle } from "./schemas.ts";
+import { type Brand, BrandSchema, type CaptionStyle, CaptionStyleSchema } from "./schemas.ts";
 
 export interface LoadedBrand {
   brand: Brand;

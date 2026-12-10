@@ -55,7 +55,11 @@ function markRetakes(words: Word[], norm: string[], filler: boolean[]): boolean[
     if (i === 0 || words[i]!.start - words[i - 1]!.end > SENTENCE_GAP_SEC) sentences.push([]);
     sentences.at(-1)!.push(i);
   }
-  const content = (s: number[]) => s.filter((i) => !filler[i]).map((i) => norm[i]!).filter(Boolean);
+  const content = (s: number[]) =>
+    s
+      .filter((i) => !filler[i])
+      .map((i) => norm[i]!)
+      .filter(Boolean);
   const isRetakeOf = (a: string[], b: string[]) => {
     for (let p = 0; p <= RETAKE_MAX_OFFSET; p++) {
       const rest = a.slice(p);
@@ -95,7 +99,9 @@ export function planCuts(input: PlanCutsInput): Cuts {
 
   if (words.length === 0) {
     const keep = mergeRanges(
-      loud.map((l) => ({ start: Math.max(0, l.start), end: Math.min(durationSec, l.end) })).filter((l) => l.end > l.start),
+      loud
+        .map((l) => ({ start: Math.max(0, l.start), end: Math.min(durationSec, l.end) }))
+        .filter((l) => l.end > l.start),
     );
     return { keep, removed: removedFor(keep, [], durationSec), outputDurationSec: sum(keep) };
   }
@@ -159,7 +165,8 @@ function removedFor(keep: Range[], groups: { range: Range; reason: Reason }[], d
       removed.push({ range: { start: s, end: e }, reason: g.reason });
       cursor = e;
     }
-    if (gap.end - cursor >= MIN_SILENCE_SEC) removed.push({ range: { start: cursor, end: gap.end }, reason: "silence" });
+    if (gap.end - cursor >= MIN_SILENCE_SEC)
+      removed.push({ range: { start: cursor, end: gap.end }, reason: "silence" });
   }
   return removed;
 }

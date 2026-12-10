@@ -22,11 +22,20 @@ export const cutSilencesStage: Stage = {
     const transcript = await loadTranscript(ctx);
     const loudFile = join(ctx.paths.work, "loudness.json");
     // Proxy has the same timeline as the source at constant frame rate.
-    await run("auto-editor", [media.proxy, "--edit", "audio:threshold=4%", "--export", "v1", "-o", loudFile, "--no-open"], {
-      log: ctx.log,
-    });
+    await run(
+      "auto-editor",
+      [media.proxy, "--edit", "audio:threshold=4%", "--export", "v1", "-o", loudFile, "--no-open"],
+      {
+        log: ctx.log,
+      },
+    );
     const loud = parseAutoEditorV1(JSON.parse(await readFile(loudFile, "utf8")));
-    const cuts = planCuts({ words: transcript.words, loud, durationSec: media.durationSec, fillers: ctx.brand.brand.fillers });
+    const cuts = planCuts({
+      words: transcript.words,
+      loud,
+      durationSec: media.durationSec,
+      fillers: ctx.brand.brand.fillers,
+    });
     if (cuts.keep.length === 0) throw new Error("cut-silences: nothing left to keep (no speech or sound detected)");
     await writeJson(cutsFile(ctx), CutsSchema, cuts);
     return [cutsFile(ctx), loudFile];

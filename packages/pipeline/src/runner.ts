@@ -1,9 +1,9 @@
 import { access, appendFile } from "node:fs/promises";
 import { join } from "node:path";
-import { loadBrand, type LoadedBrand } from "./brand.ts";
-import { hashInputs, readState, writeState, type HashPart } from "./state.ts";
+import { type LoadedBrand, loadBrand } from "./brand.ts";
 import type { ProjectState, StageState } from "./schemas.ts";
-import { projectPaths, type ProjectPaths } from "./workspace.ts";
+import { type HashPart, hashInputs, readState, writeState } from "./state.ts";
+import { type ProjectPaths, projectPaths } from "./workspace.ts";
 
 export interface StageContext {
   projectDir: string;
@@ -37,7 +37,14 @@ export interface RunOptions {
   onEvent?: (e: RunnerEvent) => void;
 }
 
-const EMPTY: StageState = { status: "pending", inputHash: null, outputs: [], updatedAt: null, error: null, attempts: 0 };
+const EMPTY: StageState = {
+  status: "pending",
+  inputHash: null,
+  outputs: [],
+  updatedAt: null,
+  error: null,
+  attempts: 0,
+};
 
 export async function makeContext(
   projectDir: string,

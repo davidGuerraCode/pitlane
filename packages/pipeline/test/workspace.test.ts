@@ -1,10 +1,10 @@
-import { mkdtemp, readFile, writeFile, stat, lstat, access } from "node:fs/promises";
+import { access, lstat, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { createProject, importRaw, initWorkspace, projectPaths } from "../src/workspace.ts";
 import { ProjectStateSchema, STAGE_NAMES } from "../src/schemas.ts";
+import { createProject, importRaw, initWorkspace, projectPaths } from "../src/workspace.ts";
 
 async function tmpWorkspace() {
   const root = await mkdtemp(join(tmpdir(), "pitlane-ws-"));

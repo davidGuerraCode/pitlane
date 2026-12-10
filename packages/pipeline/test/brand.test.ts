@@ -1,9 +1,9 @@
-import { mkdtemp, writeFile, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { initWorkspace } from "../src/workspace.ts";
 import { loadBrand } from "../src/brand.ts";
+import { initWorkspace } from "../src/workspace.ts";
 
 describe("loadBrand", () => {
   it("loads defaults written by initWorkspace", async () => {

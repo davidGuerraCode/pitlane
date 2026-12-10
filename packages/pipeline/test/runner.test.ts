@@ -1,10 +1,10 @@
-import { mkdtemp, readFile, writeFile, access } from "node:fs/promises";
+import { access, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createProject, initWorkspace } from "../src/workspace.ts";
 import { runPipeline, type Stage, type StageContext } from "../src/runner.ts";
 import { readState } from "../src/state.ts";
+import { createProject, initWorkspace } from "../src/workspace.ts";
 
 async function project() {
   const root = await mkdtemp(join(tmpdir(), "pitlane-run-"));
