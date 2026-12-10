@@ -36,3 +36,18 @@ describe("renderOverlay", () => {
     expect(Math.abs(Number(dur) - 2)).toBeLessThanOrEqual(1 / 30 + 1e-6);
   });
 });
+
+describe("renderOverlay with a brand font", () => {
+  it("uses the brand font from the very first frame", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pitlane-font-"));
+    const font = "/System/Library/Fonts/Supplemental/Chalkduster.ttf";
+    const firstFrame = async (fontPath: string, name: string) => {
+      const out = join(dir, `${name}.mov`);
+      await renderOverlay({ captions, durationSec: 0.5, width: 540, height: 960, fps: 30, out, fontPath });
+      return execFileSync("ffmpeg", ["-loglevel", "error", "-i", out, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgba", "-"], { maxBuffer: 64 * 1024 * 1024 });
+    };
+    const withFont = await firstFrame(font, "brand");
+    const fallback = await firstFrame("", "system");
+    expect(withFont.equals(fallback)).toBe(false);
+  });
+});

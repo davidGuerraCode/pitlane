@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
+import { useEffect, useMemo, useState } from "react";
+import { AbsoluteFill, Sequence, cancelRender, continueRender, delayRender, useCurrentFrame, useVideoConfig } from "remotion";
 import { createTikTokStyleCaptions, type TikTokPage } from "@remotion/captions";
 import type { Captions } from "../../pipeline/src/schemas.ts";
 
@@ -47,8 +47,27 @@ function Page({ page, captions, highlighted }: { page: TikTokPage; captions: Cap
   );
 }
 
+/** Block frame capture until the brand font is registered, so no frame uses the fallback font. */
+function useBrandFont(fontDataUrl: string | null): void {
+  const [handle] = useState(() => delayRender("brand font"));
+  useEffect(() => {
+    if (!fontDataUrl) {
+      continueRender(handle);
+      return;
+    }
+    new FontFace(FONT_ALIAS, `url(${fontDataUrl})`)
+      .load()
+      .then((face) => {
+        document.fonts.add(face);
+        continueRender(handle);
+      })
+      .catch((e: unknown) => cancelRender(e instanceof Error ? e : new Error(String(e))));
+  }, [fontDataUrl, handle]);
+}
+
 export function CaptionsOverlay({ captions, fontDataUrl }: OverlayProps) {
   const { fps } = useVideoConfig();
+  useBrandFont(fontDataUrl);
   const pages = useMemo(
     () =>
       createTikTokStyleCaptions({
@@ -60,7 +79,6 @@ export function CaptionsOverlay({ captions, fontDataUrl }: OverlayProps) {
   const highlighted = useMemo(() => new Set(captions.captions.filter((c) => c.highlight).map((c) => c.startMs)), [captions]);
   return (
     <AbsoluteFill style={{ backgroundColor: "transparent" }}>
-      {fontDataUrl ? <style>{`@font-face { font-family: ${FONT_ALIAS}; src: url(${fontDataUrl}); }`}</style> : null}
       {pages.map((page, i) => {
         const from = Math.round((page.startMs / 1000) * fps);
         const next = pages[i + 1];
