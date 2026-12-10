@@ -37,7 +37,9 @@ export const ingestStage: Stage = {
   name: "ingest",
   version: 1,
   async inputs(ctx) {
-    return [{ file: await sourceFile(ctx.paths.raw) }, JSON.stringify(ctx.brand.brand.cameras)];
+    // Only detection rules matter here; technicalLut belongs to color.
+    const rules = ctx.brand.brand.cameras.map(({ id, match }) => ({ id, match }));
+    return [{ file: await sourceFile(ctx.paths.raw) }, JSON.stringify(rules)];
   },
   async run(ctx) {
     const source = await sourceFile(ctx.paths.raw);

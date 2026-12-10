@@ -52,6 +52,22 @@ function probeVideo(file: string) {
   ).streams[0] as { width: number; height: number; duration: string };
 }
 
+describe("preview input hash", () => {
+  it("changes when the brand font file bytes change", async () => {
+    const { root, dir } = await fixtureProject();
+    await runPipeline(dir, STAGES.filter((s) => s.name !== "preview"), { retries: 0 });
+    const { computeInputHash, makeContext } = await import("../src/runner.ts");
+    const { previewStage } = await import("../src/stages/compose.ts");
+    const font = join(root, "brand-kit", "fonts", "Brand.ttf");
+    await writeFile(font, "v1");
+    const style = join(root, "brand-kit", "caption-styles", "default.json");
+    await writeFile(style, (await readFile(style, "utf8")).replace('"fontFile": ""', '"fontFile": "fonts/Brand.ttf"'));
+    const before = await computeInputHash(previewStage, await makeContext(dir, "preview"));
+    await writeFile(font, "v2");
+    expect(await computeInputHash(previewStage, await makeContext(dir, "preview"))).not.toBe(before);
+  });
+});
+
 describe("preview, approve and render on the fixture", () => {
   it("guards render behind an approved, current preview", async () => {
     const { root, dir } = await fixtureProject();

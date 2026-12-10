@@ -38,6 +38,18 @@ describe("detectCamera", () => {
   });
 });
 
+describe("ingest input hash", () => {
+  it("ignores technicalLut edits (only camera match rules matter)", async () => {
+    const { root, dir } = await fixtureProject();
+    const { computeInputHash, makeContext } = await import("../src/runner.ts");
+    const { writeFile } = await import("node:fs/promises");
+    const before = await computeInputHash(ingestStage, await makeContext(dir, "ingest"));
+    const f = join(root, "brand-kit", "brand.yaml");
+    await writeFile(f, (await readFile(f, "utf8")).replace("luts/apple-log-to-rec709.cube", "luts/otra.cube"));
+    expect(await computeInputHash(ingestStage, await makeContext(dir, "ingest"))).toBe(before);
+  });
+});
+
 describe("ingestStage", () => {
   it("writes media.json, CFR 720p proxy, 16k mono wav and thumbnail", async () => {
     const { dir } = await fixtureProject();

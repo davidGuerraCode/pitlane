@@ -85,7 +85,8 @@ export function buildGraph(o: GraphOptions): { args: string[]; filterScript: str
 async function composeInputs(ctx: StageContext): Promise<HashPart[]> {
   const grade = await loadGrade(ctx);
   const audio = await loadAudio(ctx);
-  const files = [grade.technicalLut, grade.creativeLut, audio.music?.file ?? null].filter((f): f is string => f !== null);
+  const font = ctx.brand.captionStyle.fontFile ? ctx.brand.resolve(ctx.brand.captionStyle.fontFile) : null;
+  const files = [grade.technicalLut, grade.creativeLut, audio.music?.file ?? null, font].filter((f): f is string => f !== null);
   return [
     { file: await sourceFile(ctx.paths.raw) },
     ...[mediaFile, cutsFile, gradeFile, captionsFile, audioFile].map((f) => ({ file: f(ctx) })),
