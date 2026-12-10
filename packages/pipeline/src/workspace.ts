@@ -1,0 +1,132 @@
+import { access, chmod, copyFile, mkdir, symlink, writeFile } from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
+import { stringify } from "yaml";
+import { STAGE_NAMES, type ProjectState } from "./schemas.ts";
+
+export type Preset = "reel-hablado" | "rodada-con-musica";
+
+const BRAND_KIT_DIRS = ["luts", "fonts", "caption-styles", "music", "sfx", "overlays", "intro-outro"];
+const PROJECT_DIRS = ["00_idea", "01_raw", "02_work", "03_assets", "04_review", "05_final", "logs"];
+
+const DEFAULT_BRAND_YAML = `# Pitlane Brand Kit — identidad compartida por todos los proyectos
+name: Mi marca
+# Palabras que Whisper debe reconocer (modelos de moto, marcas, lugares) y que se resaltan en subtítulos
+vocabulary: []
+# Muletillas que cut-silences elimina
+fillers: [eh, ehh, em, este, mmm, "o sea", pues]
+# Preset de subtítulos en caption-styles/<nombre>.json
+captionStyle: default
+# LUT creativo aplicado después del LUT técnico de la cámara (ruta relativa a brand-kit/), o null
+creativeLut: null
+# Detección de cámara por metadatos (ffprobe tags) y su LUT técnico log -> Rec.709
+cameras:
+  - id: iphone15pro-applelog
+    match: { "com.apple.quicktime.model": "iPhone 15 Pro" }
+    technicalLut: luts/apple-log-to-rec709.cube
+  - id: dji-action4-dlogm
+    match: { encoder: DJI }
+    technicalLut: luts/dji-action4-dlogm-to-rec709.cube
+music:
+  default: null   # p. ej. music/lofi-ruta.mp3
+  gainDb: -18
+loudness:
+  targetLufs: -14
+  truePeakDb: -1.5
+`;
+
+const DEFAULT_CAPTION_STYLE = {
+  fontFamily: "Helvetica Neue",
+  fontFile: "",
+  fontSize: 84,
+  color: "#FFFFFF",
+  highlightColor: "#FFD400",
+  strokeColor: "#000000",
+  strokeWidth: 10,
+  bottomOffset: 420,
+  combineWithinMs: 900,
+};
+
+async function exists(p: string): Promise<boolean> {
+  try {
+    await access(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function writeIfMissing(file: string, content: string): Promise<void> {
+  if (!(await exists(file))) await writeFile(file, content);
+}
+
+export async function initWorkspace(root: string): Promise<void> {
+  const kit = join(root, "brand-kit");
+  for (const d of BRAND_KIT_DIRS) await mkdir(join(kit, d), { recursive: true });
+  await mkdir(join(root, "projects"), { recursive: true });
+  await writeIfMissing(join(kit, "brand.yaml"), DEFAULT_BRAND_YAML);
+  await writeIfMissing(
+    join(kit, "caption-styles", "default.json"),
+    JSON.stringify(DEFAULT_CAPTION_STYLE, null, 2) + "\n",
+  );
+}
+
+export function slugify(title: string): string {
+  return title
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export function initialState(title: string, preset: Preset): ProjectState {
+  const stages: ProjectState["stages"] = {};
+  for (const name of STAGE_NAMES) {
+    stages[name] = { status: "pending", inputHash: null, outputs: [], updatedAt: null, error: null, attempts: 0 };
+  }
+  return { title, preset, createdAt: new Date().toISOString(), stages, review: null };
+}
+
+export async function createProject(
+  root: string,
+  opts: { title: string; preset?: Preset; date?: string },
+): Promise<string> {
+  const date = opts.date ?? new Date().toISOString().slice(0, 10);
+  const base = join(root, "projects", `${date}-${slugify(opts.title) || "proyecto"}`);
+  let dir = base;
+  for (let n = 2; await exists(dir); n++) dir = `${base}-${n}`;
+  for (const d of PROJECT_DIRS) await mkdir(join(dir, d), { recursive: true });
+  await writeFile(join(dir, "project.yaml"), stringify(initialState(opts.title, opts.preset ?? "reel-hablado")));
+  return dir;
+}
+
+export async function importRaw(projectDir: string, file: string, mode: "copy" | "link"): Promise<string> {
+  const dest = join(projectPaths(projectDir).raw, basename(file));
+  if (await exists(dest)) throw new Error(`import: ${dest} already exists`);
+  if (mode === "link") {
+    await symlink(resolve(file), dest);
+  } else {
+    await copyFile(file, dest);
+    await chmod(dest, 0o444);
+  }
+  return dest;
+}
+
+export function projectPaths(projectDir: string) {
+  const root = resolve(projectDir);
+  const workspaceRoot = dirname(dirname(root));
+  return {
+    root,
+    idea: join(root, "00_idea"),
+    raw: join(root, "01_raw"),
+    work: join(root, "02_work"),
+    assets: join(root, "03_assets"),
+    review: join(root, "04_review"),
+    final: join(root, "05_final"),
+    logs: join(root, "logs"),
+    stateFile: join(root, "project.yaml"),
+    workspaceRoot,
+    brandKit: join(workspaceRoot, "brand-kit"),
+  };
+}
+export type ProjectPaths = ReturnType<typeof projectPaths>;
