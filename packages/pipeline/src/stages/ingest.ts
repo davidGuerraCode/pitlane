@@ -40,6 +40,15 @@ export function bitDepthOf(pixFmt: string | undefined): number {
   return m ? Number(m[1]) : 8;
 }
 
+const STANDARD_FPS = [24000 / 1001, 24, 25, 30000 / 1001, 30, 48, 50, 60000 / 1001, 60, 100, 120000 / 1001, 120];
+
+/** VFR phone/app exports average slightly off (25.01); output must be constant frame rate at the shot rate. */
+export function snapFps(fps: number): number {
+  const near = STANDARD_FPS.filter((s) => Math.abs(fps - s) / s <= 0.01);
+  if (near.length === 0) return fps;
+  return near.reduce((a, b) => (Math.abs(fps - a) <= Math.abs(fps - b) ? a : b));
+}
+
 function rate(r: string | undefined): number {
   const [n, d] = (r ?? "0/1").split("/").map(Number);
   return d ? n! / d : 0;
@@ -50,7 +59,7 @@ export const loadMedia = (ctx: StageContext) => readJson(mediaFile(ctx), MediaSc
 
 export const ingestStage: Stage = {
   name: "ingest",
-  version: 2,
+  version: 3,
   async inputs(ctx) {
     // Only detection rules matter here; technicalLut belongs to color.
     const rules = ctx.brand.brand.cameras.map(({ id, match }) => ({ id, match }));
@@ -64,7 +73,7 @@ export const ingestStage: Stage = {
     if (!probe.streams?.some((s) => s.codec_type === "audio")) throw new Error("ingest: source has no audio stream");
 
     const avg = rate(video.avg_frame_rate);
-    const fps = Math.round(avg * 100) / 100 || rate(video.r_frame_rate);
+    const fps = snapFps(avg || rate(video.r_frame_rate));
     const durationSec = Number(probe.format?.duration);
     const w = ctx.paths.work;
     const media: Media = {
