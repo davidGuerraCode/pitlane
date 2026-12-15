@@ -31,6 +31,8 @@ const _audio: AudioPlan = {
   targetLufs: -14,
   truePeakDb: -1.5,
   mix: "duck",
+  wind: "off",
+  musicBalanceDb: 0,
 };
 const _cuts = {
   keep: [

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { runPipeline } from "../src/runner.ts";
 import { type AudioPlan, AudioPlanSchema } from "../src/schemas.ts";
 import { audioFilter, audioStage } from "../src/stages/audio.ts";
+import { readState, writeState } from "../src/state.ts";
 import { createProject, initWorkspace } from "../src/workspace.ts";
 
 async function setup(preset: "reel-hablado" | "rodada-con-musica", music: string | null) {
@@ -44,6 +45,13 @@ describe("audioStage with music files", () => {
     expect((await plan(dir)).mix).toBe("balance");
   });
 
+  it("a project's music balance overrides the brand default", async () => {
+    const { dir } = await setup("rodada-con-musica", "music/pista.mp3");
+    await writeState(dir, { ...(await readState(dir)), musicBalanceDb: 4 });
+    await runPipeline(dir, [audioStage], { retries: 0 });
+    expect((await plan(dir)).musicBalanceDb).toBe(4);
+  });
+
   it("fails naming a missing music file", async () => {
     const { root, dir } = await setup("reel-hablado", "music/pista.mp3");
     const f = join(root, "brand-kit", "brand.yaml");
@@ -62,6 +70,8 @@ describe("audioFilter in ffmpeg", () => {
     targetLufs: -14,
     truePeakDb: -1.5,
     mix: "duck",
+    wind: "off",
+    musicBalanceDb: 0,
   };
 
   const ff = (args: string[]) => execFileSync("ffmpeg", ["-loglevel", "error", "-y", ...args]);
@@ -74,6 +84,41 @@ describe("audioFilter in ffmpeg", () => {
     );
     return Number(/I:\s+(-?[\d.]+) LUFS/.exec(out)?.[1]);
   };
+
+  it("wind reduction removes low rumble from the clip audio and leaves the mids alone", async () => {
+    const d = await mkdtemp(join(tmpdir(), "pitlane-wind-"));
+    const rumble = join(d, "rumble.wav");
+    const tone = join(d, "tone.wav");
+    const clip = join(d, "clip.wav");
+    ff(["-f", "lavfi", "-i", "anoisesrc=d=6:c=brown:a=0.6", "-af", "lowpass=f=100,lowpass=f=100,volume=12dB", rumble]);
+    ff(["-f", "lavfi", "-i", "sine=frequency=1000:duration=6", "-af", "volume=-12dB", tone]);
+    ff(["-i", rumble, "-i", tone, "-filter_complex", "amix=inputs=2:normalize=0", clip]);
+    const levels = (wind: AudioPlan["wind"]) => {
+      const out = join(d, `o-${wind}.wav`);
+      // No loudnorm here: compare the clip chain itself.
+      const graph = `[0:a]anull[va];${audioFilter({ ...base, wind }, null, 6).replace(/,loudnorm=[^[]+/, "")}`;
+      ff(["-i", clip, "-filter_complex", graph, "-map", "[aout]", out]);
+      return { rumble: bandLufs(out, "lowpass=f=100"), tone: bandLufs(out, "bandpass=f=1000:w=200") };
+    };
+    const off = levels("off");
+    const low = levels("low");
+    expect(off.rumble - low.rumble).toBeGreaterThan(10);
+    expect(Math.abs(off.tone - low.tone)).toBeLessThan(1);
+  });
+
+  it("music balance puts the music the chosen number of dB over the ride audio", async () => {
+    const d = await mkdtemp(join(tmpdir(), "pitlane-bal6-"));
+    const engine = join(d, "engine.wav");
+    const music = join(d, "music.wav");
+    ff(["-f", "lavfi", "-i", "anoisesrc=d=8:c=white:a=0.8", "-af", "highpass=f=3000,highpass=f=3000", engine]);
+    ff(["-f", "lavfi", "-i", "sine=frequency=220:duration=8", "-af", "volume=-20dB", music]);
+    const out = join(d, "o.wav");
+    const plan6: AudioPlan = { ...base, mix: "balance", musicBalanceDb: 6, music: { file: music, gainDb: -18 } };
+    const graph = `[0:a]anull[va];${audioFilter(plan6, 1, 8)}`;
+    ff(["-i", engine, "-stream_loop", "-1", "-i", music, "-filter_complex", graph, "-map", "[aout]", out]);
+    const diff = bandLufs(out, "lowpass=f=500,lowpass=f=500") - bandLufs(out, "highpass=f=3000,highpass=f=3000");
+    expect(Math.abs(diff - 6)).toBeLessThan(1.5);
+  });
 
   it("balance mix keeps quiet music as loud as constant engine/wind noise", async () => {
     // Real case: engine at about -10 dB mean, music at -16 dB. Duck mode buried the music 40 dB under the engine.

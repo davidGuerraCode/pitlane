@@ -131,6 +131,10 @@ export const AudioPlanSchema = z.object({
   truePeakDb: z.number().default(-1.5),
   /** duck: music sits under a voice (reel-hablado). balance: music and ride audio at equal loudness (rodada-con-musica). */
   mix: z.enum(["duck", "balance"]).default("duck"),
+  /** Low-cut + FFT denoise on the clip audio. */
+  wind: z.enum(["off", "low", "high"]).default("low"),
+  /** balance mix only: music loudness relative to the ride audio, in dB. */
+  musicBalanceDb: z.number().default(0),
 });
 export type AudioPlan = z.infer<typeof AudioPlanSchema>;
 
@@ -154,6 +158,10 @@ export const ProjectStateSchema = z.object({
   preset: z.string(),
   /** Spoken language of the footage; drives transcription and fillers. */
   language: z.enum(["es", "en"]).default("es"),
+  /** Wind-noise reduction on the clip audio. */
+  wind: z.enum(["off", "low", "high"]).default("low"),
+  /** Music over ride audio in dB (rodada-con-musica); null = brand default. */
+  musicBalanceDb: z.number().nullable().default(null),
   createdAt: z.string(),
   stages: z.record(z.string(), StageStateSchema),
   review: z
@@ -180,7 +188,7 @@ export const BrandSchema = z.object({
       technicalLut: z.string(),
     }),
   ),
-  music: z.object({ default: z.string().nullable(), gainDb: z.number() }),
+  music: z.object({ default: z.string().nullable(), gainDb: z.number(), balanceDb: z.number().default(0) }),
   loudness: z.object({ targetLufs: z.number(), truePeakDb: z.number() }),
 });
 export type Brand = z.infer<typeof BrandSchema>;
