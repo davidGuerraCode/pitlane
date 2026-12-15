@@ -5,6 +5,7 @@ export * from "./exec.ts";
 export * from "./highlights/picks.ts";
 export * from "./highlights/score.ts";
 export * from "./history.ts";
+export * from "./idea.ts";
 export * from "./io.ts";
 export * from "./reframe/crop.ts";
 export * from "./reframe/track.ts";

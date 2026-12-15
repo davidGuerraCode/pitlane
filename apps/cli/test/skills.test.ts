@@ -13,6 +13,7 @@ const EXPECTED = [
   "cut-silences",
   "edits",
   "highlights",
+  "idea",
   "ingest",
   "reframe",
   "render",

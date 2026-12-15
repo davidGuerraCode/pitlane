@@ -4,7 +4,7 @@ import { CandidatesSchema, HighlightsSchema, readJson, validateHighlights } from
 import type { z } from "zod";
 import { readTools, type TurnSpec } from "./agent.ts";
 
-export type TaskKind = "highlights";
+export type TaskKind = "highlights" | "idea-script" | "idea-shotlist";
 
 /** The first schema problem, in a line the card can show. */
 export function schemaError(error: z.ZodError): string {
@@ -32,8 +32,31 @@ async function checkHighlights(projectDir: string): Promise<string | null> {
   return validateHighlights(parsed.data, await readJson(join(work, "candidates.json"), CandidatesSchema));
 }
 
+/** A task that writes one markdown file and needs no check. */
+function writeTask(projectId: string, file: string, prompt: string): TurnSpec {
+  return {
+    prompt,
+    tools: [...readTools(projectId), ...writeOnly(projectId, file)].join(","),
+    resume: false,
+    brandKit: false,
+    rerun: false,
+  };
+}
+
 export function taskSpec(kind: TaskKind, projectId: string): TurnSpec {
   switch (kind) {
+    case "idea-script":
+      return writeTask(
+        projectId,
+        "00_idea/guion.md",
+        "Escribe el guion del video en 00_idea/guion.md a partir de 00_idea/brief.md, siguiendo la skill idea.",
+      );
+    case "idea-shotlist":
+      return writeTask(
+        projectId,
+        "00_idea/shotlist.md",
+        "Escribe la lista de tomas en 00_idea/shotlist.md a partir de 00_idea/guion.md, siguiendo la skill idea.",
+      );
     case "highlights":
       return {
         prompt:

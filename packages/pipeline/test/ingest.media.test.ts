@@ -99,6 +99,6 @@ describe("ingestStage", () => {
     await initWorkspace(root);
     const dir = await createProject(root, { title: "empty", date: "2026-12-09" });
     const state = await runPipeline(dir, [ingestStage], { retries: 0 });
-    expect(state.stages.ingest?.error).toBe("ingest: no video in 01_raw/");
+    expect(state.stages.ingest?.error).toBe("no hay video en 01_raw/: importa un clip para procesar");
   });
 });
