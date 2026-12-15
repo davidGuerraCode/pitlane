@@ -42,7 +42,10 @@ export function projectRoutes(workspace: string, stages: Stage[]) {
       const dir = await projectDirOf(workspace, id);
       if (!dir) continue;
       const st = await readState(dir);
-      list.push({ id, title: st.title, preset: st.preset, createdAt: st.createdAt, clip: st.clip });
+      // A clip's video is its parent's; otherwise a project with an empty 01_raw is still only an idea.
+      const raw = await readdir(join(dir, "01_raw")).catch(() => [] as string[]);
+      const hasVideo = !!st.clip || raw.some((f) => !f.startsWith("."));
+      list.push({ id, title: st.title, preset: st.preset, createdAt: st.createdAt, clip: st.clip, hasVideo });
     }
     return c.json(list);
   });

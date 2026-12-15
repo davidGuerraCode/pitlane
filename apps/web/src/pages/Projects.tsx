@@ -13,6 +13,15 @@ export function Projects() {
   const [clip, setClip] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [onlyIdeas, setOnlyIdeas] = useState(false);
+  const ids = new Set(list.map((p) => p.id));
+  // Clips and historia reels sit under their parent; one whose parent is gone stays at the top level.
+  const children = new Map<string, ProjectSummary[]>();
+  for (const p of list) {
+    if (p.clip && ids.has(p.clip.parentId))
+      children.set(p.clip.parentId, [...(children.get(p.clip.parentId) ?? []), p]);
+  }
+  const parents = list.filter((p) => !(p.clip && ids.has(p.clip.parentId)) && (!onlyIdeas || !p.hasVideo));
 
   useEffect(() => {
     getProjects().then(setList, (e: Error) => setError(e.message));
@@ -67,15 +76,42 @@ export function Projects() {
           </button>
         </div>
       </form>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="toggle toggle-sm"
+          checked={onlyIdeas}
+          onChange={(e) => setOnlyIdeas(e.target.checked)}
+        />
+        Solo ideas
+      </label>
       <ul className="space-y-2">
-        {list.map((p) => (
-          <li key={p.id}>
+        {parents.map((p) => (
+          <li key={p.id} className="space-y-1">
             <a href={`/p/${encodeURIComponent(p.id)}`} className="card bg-base-200 hover:bg-base-300">
               <div className="card-body flex-row items-center justify-between py-4">
                 <span className="font-semibold">{p.title}</span>
-                <span className="badge badge-outline">{p.preset}</span>
+                <span className="flex gap-2">
+                  {!p.hasVideo && <span className="badge badge-ghost">idea</span>}
+                  <span className="badge badge-outline">{p.preset}</span>
+                </span>
               </div>
             </a>
+            {(children.get(p.id) ?? []).map((c) => (
+              <a
+                key={c.id}
+                href={`/p/${encodeURIComponent(c.id)}`}
+                className="card ml-8 bg-base-200/60 hover:bg-base-300"
+              >
+                <div className="card-body gap-0 py-2">
+                  <span className="text-sm font-semibold">
+                    {c.clip?.kind === "historia" ? "Historia: " : ""}
+                    {c.clip?.title ?? c.title}
+                  </span>
+                  <span className="text-xs opacity-60">{c.clip?.hook}</span>
+                </div>
+              </a>
+            ))}
           </li>
         ))}
       </ul>

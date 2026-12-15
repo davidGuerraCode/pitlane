@@ -22,6 +22,17 @@ describe("projects API", () => {
     expect(p.edits).toBeNull();
   });
 
+  it("tells idea-only projects apart from ones with a video, for the Solo ideas filter", async () => {
+    const { req, json, workspace } = await server();
+    const { id } = (await (await json("/api/projects", "POST", { title: "Idea", preset: "reel-hablado" })).json()) as {
+      id: string;
+    };
+    const hasVideo = async () => ((await (await req("/api/projects")).json()) as { hasVideo: boolean }[])[0]!.hasVideo;
+    expect(await hasVideo()).toBe(false);
+    await writeFile(join(workspace, "projects", id, "01_raw", "clip.mov"), "x");
+    expect(await hasVideo()).toBe(true);
+  });
+
   it("rejects an invalid preset and answers 404 for unknown projects", async () => {
     const { req, json } = await server();
     expect((await json("/api/projects", "POST", { title: "x", preset: "nope" })).status).toBe(400);

@@ -1,22 +1,35 @@
 import type {
   AudioPlan,
   Brand,
+  Candidates,
   CaptionStyle,
   Captions,
+  ClipInfo,
+  Copy,
   Cuts,
   Edits,
   Grade,
+  Highlights,
   Media,
   ProjectState,
   Range,
   Reframe,
   RunnerEvent,
   StageView,
+  Story,
   Transcript,
 } from "@pitlane/pipeline";
 import { useCallback, useEffect, useState } from "react";
 
-export type ProjectSummary = { id: string; title: string; preset: string; createdAt: string };
+export type ProjectSummary = {
+  id: string;
+  title: string;
+  preset: string;
+  createdAt: string;
+  clip: ClipInfo | null;
+  /** False for a project that is only an idea (nothing in 01_raw yet). */
+  hasVideo: boolean;
+};
 export type ProjectView = {
   id: string;
   state: ProjectState;
@@ -88,6 +101,33 @@ export const sendAgent = (id: string, message: string) => call("POST", `${p(id)}
 export const getCards = (id: string) => call<ResultCard[]>("GET", `${p(id)}/cards`);
 export const undoCard = (id: string, cardId: string) => call<ResultCard>("POST", `${p(id)}/cards/${cardId}/undo`);
 export const approveCard = (id: string, cardId: string) => call<ResultCard>("POST", `${p(id)}/cards/${cardId}/approve`);
+
+type Created = { created: string | null; existing: string | null };
+export type IdeaName = "brief" | "guion" | "shotlist";
+export type Idea = Record<IdeaName, string | null>;
+
+export const getHighlights = (id: string) =>
+  call<{ candidates: Candidates | null; highlights: Highlights | null }>("GET", `${p(id)}/highlights`);
+export const putHighlights = (id: string, h: Highlights) => call<Highlights>("PUT", `${p(id)}/highlights`, h);
+export const pickHighlights = (id: string) => call("POST", `${p(id)}/highlights/pick`);
+export const fallbackHighlights = (id: string) => call<Highlights>("POST", `${p(id)}/highlights/fallback`);
+export const createClips = (id: string) => call<{ created: string[]; existing: string[] }>("POST", `${p(id)}/clips`);
+
+export const getStory = (id: string) => call<{ story: Story | null; footage: Range[] | null }>("GET", `${p(id)}/story`);
+export const putStory = (id: string, s: Story) => call<Story>("PUT", `${p(id)}/story`, s);
+export const suggestStory = (id: string) => call("POST", `${p(id)}/story/suggest`);
+export const applyStory = (id: string) => call("POST", `${p(id)}/story/apply`);
+export const removeStory = (id: string) => call("DELETE", `${p(id)}/story/apply`);
+export const createStoryReel = (id: string) => call<Created>("POST", `${p(id)}/story/clip`);
+
+export const getIdea = (id: string) => call<Idea>("GET", `${p(id)}/idea`);
+export const putIdea = (id: string, name: IdeaName, markdown: string) =>
+  call("PUT", `${p(id)}/idea/${name}`, { markdown });
+export const ideaTask = (id: string, action: "script" | "shotlist") => call("POST", `${p(id)}/idea/${action}`);
+
+export const getCopy = (id: string) => call<Copy | null>("GET", `${p(id)}/copy`);
+export const putCopy = (id: string, c: Copy) => call<Copy>("PUT", `${p(id)}/copy`, c);
+export const generateCopy = (id: string) => call("POST", `${p(id)}/copy/generate`);
 
 /** Live project: refetches after every stage result and when a job ends. */
 export function useProject(id: string) {
