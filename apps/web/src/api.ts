@@ -77,8 +77,8 @@ export const openFolder = (id: string) => call("POST", `${p(id)}/open`);
 export const restoreSnapshot = (id: string, snapshotId: string) => call("POST", `${p(id)}/restore`, { snapshotId });
 export const sendAgent = (id: string, message: string) => call("POST", `${p(id)}/agent`, { message });
 export const getCards = (id: string) => call<ResultCard[]>("GET", `${p(id)}/cards`);
-export const undoCard = (id: string, cardId: string) => call("POST", `${p(id)}/cards/${cardId}/undo`);
-export const approveCard = (id: string, cardId: string) => call("POST", `${p(id)}/cards/${cardId}/approve`);
+export const undoCard = (id: string, cardId: string) => call<ResultCard>("POST", `${p(id)}/cards/${cardId}/undo`);
+export const approveCard = (id: string, cardId: string) => call<ResultCard>("POST", `${p(id)}/cards/${cardId}/approve`);
 
 /** Live project: refetches after every stage result and when a job ends. */
 export function useProject(id: string) {

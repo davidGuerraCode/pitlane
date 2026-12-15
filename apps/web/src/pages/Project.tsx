@@ -1,5 +1,17 @@
 import { useEffect, useState } from "react";
-import { fileUrl, patchSettings, putEdits, run, useProject } from "../api.ts";
+import {
+  approveCard,
+  fileUrl,
+  getCards,
+  patchSettings,
+  putEdits,
+  type ResultCard,
+  run,
+  sendAgent,
+  undoCard,
+  useProject,
+} from "../api.ts";
+import { AgentDrawer } from "../components/AgentDrawer.tsx";
 import { LutCompare } from "../components/LutCompare.tsx";
 import { PreviewPane } from "../components/PreviewPane.tsx";
 import { RideTimeline } from "../components/RideTimeline.tsx";
@@ -13,6 +25,11 @@ export function Project({ id }: { id: string }) {
   const { project, job } = live;
   const [agentOpen, setAgentOpen] = useState(false);
   const [brandOpen, setBrandOpen] = useState(true);
+  // Cards from earlier sessions; this session's arrive as live agent events.
+  const [history, setHistory] = useState<ResultCard[]>([]);
+  useEffect(() => {
+    getCards(id).then(setHistory, () => setHistory([]));
+  }, [id]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -84,7 +101,17 @@ export function Project({ id }: { id: string }) {
         </section>
         {brandOpen && <aside data-slot="brand" className="min-w-0 overflow-auto" />}
       </div>
-      {agentOpen && <div data-slot="agent" />}
+      {agentOpen && (
+        <AgentDrawer
+          preset={project.state.preset}
+          events={live.agent}
+          history={history}
+          onClose={() => setAgentOpen(false)}
+          send={(m) => sendAgent(id, m)}
+          undo={(c) => undoCard(id, c)}
+          approve={(c) => approveCard(id, c)}
+        />
+      )}
     </div>
   );
 }
