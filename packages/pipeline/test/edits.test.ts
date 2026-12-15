@@ -9,7 +9,14 @@ import { cutSilencesStage } from "../src/stages/cut-silences.ts";
 import { keptWords, remapWords } from "../src/stages/remap.ts";
 import { emptyProject } from "./helpers/fixture.ts";
 
-const edits = (e: Partial<Edits>): Edits => ({ removed: [], restored: [], captionText: [], ...e });
+const edits = (e: Partial<Edits>): Edits => ({
+  removed: [],
+  restored: [],
+  captionText: [],
+  reframe: { offsetX: 0 },
+  storyRanges: null,
+  ...e,
+});
 const r = (start: number, end: number) => ({ start, end });
 const w = (text: string, start: number, end: number): Word => ({ text, start, end, probability: 1 });
 

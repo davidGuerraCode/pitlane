@@ -1,3 +1,4 @@
+import type { Edits } from "@pitlane/pipeline";
 import { useEffect, useState } from "react";
 import {
   approveCard,
@@ -19,7 +20,7 @@ import { RideTimeline } from "../components/RideTimeline.tsx";
 import { StageRail } from "../components/StageRail.tsx";
 import { TranscriptEditor } from "../components/TranscriptEditor.tsx";
 
-const NO_EDITS = { removed: [], restored: [], captionText: [] };
+const NO_EDITS: Edits = { removed: [], restored: [], captionText: [], reframe: { offsetX: 0 }, storyRanges: null };
 
 export function Project({ id }: { id: string }) {
   const live = useProject(id);

@@ -10,11 +10,17 @@ const cuts = (keep: { start: number; end: number }[]): Cuts => ({
   outputDurationSec: 0,
   untranscribed: [],
 });
-const none: Edits = { removed: [], restored: [], captionText: [] };
+const none: Edits = { removed: [], restored: [], captionText: [], reframe: { offsetX: 0 }, storyRanges: null };
 
 describe("wordStates", () => {
   it("tells apart words the pipeline cut, words the user cut and words the user brought back", () => {
-    const edits: Edits = { removed: [{ start: 1.6, end: 1.8 }], restored: [{ start: 0, end: 0.4 }], captionText: [] };
+    const edits: Edits = {
+      removed: [{ start: 1.6, end: 1.8 }],
+      restored: [{ start: 0, end: 0.4 }],
+      captionText: [],
+      reframe: { offsetX: 0 },
+      storyRanges: null,
+    };
     const states = wordStates(
       words,
       cuts([

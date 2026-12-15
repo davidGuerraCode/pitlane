@@ -6,7 +6,7 @@ import { type Caption, type Edits, EditsSchema, type Range, type Word } from "./
 import type { HashPart } from "./state.ts";
 import { projectPaths } from "./workspace.ts";
 
-const EMPTY: Edits = { removed: [], restored: [], captionText: [] };
+const EMPTY: Edits = { removed: [], restored: [], captionText: [], reframe: { offsetX: 0 }, storyRanges: null };
 
 export const editsFile = (ctx: StageContext) => join(ctx.paths.work, "edits.json");
 

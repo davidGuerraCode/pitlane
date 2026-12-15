@@ -118,6 +118,7 @@ export function initialState(title: string, preset: Preset, language: "es" | "en
     stages,
     review: null,
     agentSessionId: null,
+    clip: null,
   };
 }
 
