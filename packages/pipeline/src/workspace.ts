@@ -102,6 +102,7 @@ export function initialState(title: string, preset: Preset, language: "es" | "en
     createdAt: new Date().toISOString(),
     stages,
     review: null,
+    agentSessionId: null,
   };
 }
 

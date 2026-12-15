@@ -2,6 +2,7 @@ import { access, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { renderOverlay } from "@pitlane/render";
 import { run } from "../exec.ts";
+import { snapshot } from "../history.ts";
 import { readJsonIfExists, sourceFile } from "../io.ts";
 import { computeInputHash, type Stage, type StageContext } from "../runner.ts";
 import { type AudioPlan, type Cuts, CutsSchema, type Grade, GradeSchema, type Media } from "../schemas.ts";
@@ -218,8 +219,12 @@ export const previewStage: Stage = {
     const out = join(ctx.paths.review, `v${version}.mp4`);
     await compose(ctx, "preview", out);
     const inputHash = await computeInputHash(previewStage, ctx);
+    const snap = await snapshot(ctx.projectDir, `v${version}`);
     const fresh = await readState(ctx.projectDir);
-    await writeState(ctx.projectDir, { ...fresh, review: { version, file: out, inputHash, approved: false } });
+    await writeState(ctx.projectDir, {
+      ...fresh,
+      review: { version, file: out, inputHash, approved: false, snapshot: snap },
+    });
     return [out];
   },
 };

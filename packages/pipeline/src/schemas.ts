@@ -181,8 +181,12 @@ export const ProjectStateSchema = z.object({
       file: z.string(),
       inputHash: z.string(),
       approved: z.boolean(),
+      /** Decision snapshot this preview was made from ("volver a vN"). */
+      snapshot: z.string().nullable().default(null),
     })
     .nullable(),
+  /** Claude Code session of the project's agent chat, resumed on the next turn. */
+  agentSessionId: z.string().nullable().default(null),
 });
 export type ProjectState = z.infer<typeof ProjectStateSchema>;
 

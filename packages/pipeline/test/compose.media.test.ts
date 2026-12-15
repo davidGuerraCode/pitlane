@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { copyFile, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { listSnapshots } from "../src/history.ts";
 import { runPipeline } from "../src/runner.ts";
 import { type AudioPlan, CutsSchema, type Media } from "../src/schemas.ts";
 import { approve, renderStage } from "../src/stages/compose.ts";
@@ -86,6 +87,8 @@ describe("preview, approve and render on the fixture", () => {
     const review = (await readState(dir)).review!;
     expect(review).toMatchObject({ version: 1, approved: false });
     expect(review.file).toBe(join(dir, "04_review", "v1.mp4"));
+    // "Volver a v1" in the UI restores the decisions this preview was made from.
+    expect((await listSnapshots(dir)).map((s) => s.id)).toContain(review.snapshot);
 
     const cutsJson = CutsSchema.parse(JSON.parse(await readFile(join(dir, "02_work", "cuts.json"), "utf8")));
     const v = probeVideo(review.file);
