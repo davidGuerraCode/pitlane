@@ -31,6 +31,21 @@ importers:
         specifier: ^2.9.1
         version: 2.9.1
 
+  apps/server:
+    dependencies:
+      '@hono/node-server':
+        specifier: ^2.1.12
+        version: 2.1.12(hono@5.0.3)
+      '@pitlane/pipeline':
+        specifier: workspace:*
+        version: link:../../packages/pipeline
+      hono:
+        specifier: ^5.0.3
+        version: 5.0.3
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/pipeline:
     dependencies:
       '@pitlane/render':
@@ -316,6 +331,12 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@hono/node-server@2.1.12':
+    resolution: {integrity: sha512-OgjlUO5pFUPNRYfymDdtefyUZyzD8cEf5PspbyL/zypoJpQnJVpkllrVA52JUhIM4te4f7atommq9hqij4MqHQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      hono: ^4 || ^5.0.0-0
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1085,6 +1106,10 @@ packages:
     resolution: {integrity: sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==}
     engines: {node: '>=8'}
 
+  hono@5.0.3:
+    resolution: {integrity: sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw==}
+    engines: {node: '>=22.12.0'}
+
   human-signals@2.1.0:
     resolution: {integrity: sha512-B4FFZ6q/T2jhhksgkbEW3HBvWIfDW85snkQgawt07S7J5QXTk6BkNV+0yAeZrM5QpMAdYlocGoljn0sJ/WQkFw==}
     engines: {node: '>=10.17.0'}
@@ -1784,6 +1809,10 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.1':
     optional: true
+
+  '@hono/node-server@2.1.12(hono@5.0.3)':
+    dependencies:
+      hono: 5.0.3
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -2541,6 +2570,8 @@ snapshots:
   graceful-fs@4.2.12: {}
 
   has-flag@4.0.0: {}
+
+  hono@5.0.3: {}
 
   human-signals@2.1.0: {}
 
