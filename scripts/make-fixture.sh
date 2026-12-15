@@ -14,4 +14,6 @@ say -v "$voice" -o "$tmp/voice.aiff" \
 ffmpeg -loglevel error -y \
   -f lavfi -i "testsrc2=size=1920x1080:rate=30" \
   -i "$tmp/voice.aiff" \
-  -shortest -c:v libx264 -pix_fmt yuv420p -preset veryfast -c:a aac -ar 48000 "$out"
+  -shortest -c:v libx264 -pix_fmt yuv420p -preset veryfast -c:a aac -ar 48000 "$out.$$.mp4"
+# Atomic publish: parallel test files may generate the fixture at once and must never read a half-written clip.
+mv -f "$out.$$.mp4" "$out"
