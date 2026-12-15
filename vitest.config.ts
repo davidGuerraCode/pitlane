@@ -10,8 +10,18 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["packages/*/test/**/*.test.ts", "apps/*/test/**/*.test.ts"],
-          exclude: [...ignored, "**/*.media.test.ts", "**/*.e2e.test.ts"],
+          exclude: [...ignored, "**/*.media.test.ts", "**/*.e2e.test.ts", "apps/web/**"],
           testTimeout: 30_000,
+        },
+      },
+      {
+        // Web components and pure UI models in a DOM.
+        test: {
+          name: "web",
+          include: ["apps/web/test/**/*.test.{ts,tsx}", "packages/render/test/**/*.test.tsx"],
+          exclude: ignored,
+          environment: "jsdom",
+          setupFiles: ["apps/web/test/setup.ts"],
         },
       },
       {
