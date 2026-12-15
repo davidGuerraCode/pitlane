@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { readJson, writeJson } from "../io.ts";
+import { presetSkip } from "../presets.ts";
 import type { Stage, StageContext } from "../runner.ts";
 import { CaptionsSchema } from "../schemas.ts";
 import { cutsFile, loadCuts } from "./cut-silences.ts";
@@ -14,6 +15,7 @@ export const loadCaptions = (ctx: StageContext) => readJson(captionsFile(ctx), C
 export const captionsStage: Stage = {
   name: "captions",
   version: 1,
+  skip: (ctx) => presetSkip(ctx, "captions"),
   async inputs(ctx) {
     return [
       { file: transcriptFile(ctx) },

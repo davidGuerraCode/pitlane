@@ -21,6 +21,7 @@ const _media: Media = {
   height: 1080,
   fps: 30,
   vfr: false,
+  bitDepth: 8,
   durationSec: 4,
   videoCodec: "h264",
 };

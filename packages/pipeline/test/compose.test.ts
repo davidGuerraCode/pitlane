@@ -14,6 +14,7 @@ const media: Media = {
   height: 1080,
   fps: 30,
   vfr: false,
+  bitDepth: 8,
   durationSec: 4,
   videoCodec: "h264",
 };
@@ -54,6 +55,24 @@ describe("buildGraph", () => {
     expect(g.args).toContain("libx264");
     expect(g.args).toContain("+faststart");
     expect(g.args.at(-1)).toBe("/f.mp4");
+  });
+
+  it("without captions there is no overlay input and music becomes input 1", () => {
+    const g = buildGraph({
+      media,
+      cuts,
+      grade,
+      audio: { ...audio, music: { file: "/m.mp3", gainDb: -18 } },
+      quality: "final",
+      overlay: null,
+      music: "/m.mp3",
+      out: "/f.mp4",
+      scriptPath: "/g.txt",
+    });
+    expect(g.filterScript).not.toContain("overlay=");
+    expect(g.filterScript).toContain("[1:a]");
+    expect(g.args.filter((a) => a === "-i")).toHaveLength(2);
+    expect(g.args[g.args.indexOf("/m.mp3") - 1]).toBe("-i");
   });
 
   it("preview quality scales to 540x960 with VideoToolbox", () => {

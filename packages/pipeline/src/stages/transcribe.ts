@@ -1,6 +1,7 @@
 import { join, resolve } from "node:path";
 import { run } from "../exec.ts";
 import { readJson, writeJson } from "../io.ts";
+import { presetSkip } from "../presets.ts";
 import type { Stage, StageContext } from "../runner.ts";
 import { TranscriptSchema } from "../schemas.ts";
 import { readState } from "../state.ts";
@@ -27,6 +28,7 @@ export function transcribeArgs(ctx: StageContext, audio: string, out: string, la
 export const transcribeStage: Stage = {
   name: "transcribe",
   version: 1,
+  skip: (ctx) => presetSkip(ctx, "transcribe"),
   async inputs(ctx) {
     const media = await loadMedia(ctx);
     const { language } = await readState(ctx.projectDir);

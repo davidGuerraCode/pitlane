@@ -70,7 +70,7 @@ function printEvent(e: RunnerEvent): void {
   const secs = e.durationMs !== undefined ? `${(e.durationMs / 1000).toFixed(1)}s` : "";
   if (e.type === "start") process.stdout.write(`… ${e.stage}\n`);
   if (e.type === "done") console.log(`✓ ${e.stage.padEnd(13)} ${secs}`);
-  if (e.type === "skip") console.log(`↷ ${e.stage.padEnd(13)} (sin cambios)`);
+  if (e.type === "skip") console.log(`↷ ${e.stage.padEnd(13)} (${e.detail ?? "sin cambios"})`);
   if (e.type === "retry") console.log(`↻ ${e.stage}: reintento (${e.detail?.split("\n")[0]})`);
   if (e.type === "warn") console.log(`⚠ ${e.stage}: ${e.detail}`);
   if (e.type === "fail") console.log(`✗ ${e.stage}: ${e.detail}`);

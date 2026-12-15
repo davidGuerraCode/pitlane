@@ -1,27 +1,25 @@
-import { copyFile, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { lutFilter } from "../src/stages/color.ts";
+import type { Brand, Media } from "../src/schemas.ts";
+import { gradeFor } from "../src/stages/color.ts";
 
-const fx = (n: string) => join(import.meta.dirname, "fixtures", n);
+const brand = {
+  creativeLut: null,
+  cameras: [{ id: "dji-action4-dlogm", match: { encoder: "DJI" }, technicalLut: "luts/dlogm.cube" }],
+} as unknown as Brand;
+const resolve = (p: string) => `/kit/${p}`;
+const media = (bitDepth: number) => ({ camera: "dji-action4-dlogm", bitDepth }) as Media;
 
-async function setCreativeLut(root: string, rel: string | null) {
-  const file = join(root, "brand-kit", "brand.yaml");
-  const text = (await readFile(file, "utf8")).replace(/^creativeLut: .*$/m, `creativeLut: ${rel ?? "null"}`);
-  await writeFile(file, text);
-}
-
-async function _installWarm(root: string) {
-  await copyFile(fx("warm.cube"), join(root, "brand-kit", "luts", "warm.cube"));
-  await setCreativeLut(root, "luts/warm.cube");
-}
-
-describe("lutFilter", () => {
-  it("is empty without LUTs", () => {
-    expect(lutFilter({ camera: "unknown", technicalLut: null, creativeLut: null })).toBe("");
+describe("gradeFor", () => {
+  it("applies the camera's log LUT to 10-bit footage", () => {
+    const { grade, warning } = gradeFor(media(10), brand, resolve);
+    expect(grade.technicalLut).toBe("/kit/luts/dlogm.cube");
+    expect(warning).toBeNull();
   });
-  it("chains technical then creative", () => {
-    const f = lutFilter({ camera: "dji-action4-dlogm", technicalLut: "/k/t.cube", creativeLut: "/k/c.cube" });
-    expect(f).toBe("lut3d=file='/k/t.cube':interp=tetrahedral,lut3d=file='/k/c.cube':interp=tetrahedral");
+
+  it("does not apply a log LUT to 8-bit footage from a log camera and says why", () => {
+    // videoTest1: an Action 4 clip exported from Mimo is 8-bit Rec.709, already graded. The D-Log LUT would wreck it.
+    const { grade, warning } = gradeFor(media(8), brand, resolve);
+    expect(grade.technicalLut).toBeNull();
+    expect(warning).toMatch(/8 bits/);
   });
 });

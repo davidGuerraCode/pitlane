@@ -82,7 +82,15 @@ export function slugify(title: string): string {
 export function initialState(title: string, preset: Preset, language: "es" | "en" = "es"): ProjectState {
   const stages: ProjectState["stages"] = {};
   for (const name of STAGE_NAMES) {
-    stages[name] = { status: "pending", inputHash: null, outputs: [], updatedAt: null, error: null, attempts: 0 };
+    stages[name] = {
+      status: "pending",
+      inputHash: null,
+      outputs: [],
+      updatedAt: null,
+      error: null,
+      attempts: 0,
+      skipReason: null,
+    };
   }
   return { title, preset, language, createdAt: new Date().toISOString(), stages, review: null };
 }

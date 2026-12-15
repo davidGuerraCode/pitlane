@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { run } from "../exec.ts";
 import { readJson, writeJson } from "../io.ts";
 import type { Stage, StageContext } from "../runner.ts";
-import { type Grade, GradeSchema } from "../schemas.ts";
+import { type Brand, type Grade, GradeSchema, type Media } from "../schemas.ts";
 import { loadMedia, mediaFile } from "./ingest.ts";
 
 export const gradeFile = (ctx: StageContext) => join(ctx.paths.work, "grade.json");
@@ -25,20 +25,39 @@ export function lutFilter(grade: Grade): string {
     .join(",");
 }
 
-async function planGrade(ctx: StageContext): Promise<Grade> {
-  const media = await loadMedia(ctx);
-  const { brand, resolve } = ctx.brand;
+/** Log footage is ≥10-bit; an 8-bit file from a log camera is a graded export and must not get the log LUT. */
+export function gradeFor(
+  media: Media,
+  brand: Pick<Brand, "cameras" | "creativeLut">,
+  resolve: (p: string) => string,
+): { grade: Grade; warning: string | null } {
   const rule = brand.cameras.find((c) => c.id === media.camera);
+  const isLog = media.bitDepth >= 10;
   return {
-    camera: media.camera,
-    technicalLut: rule ? resolve(rule.technicalLut) : null,
-    creativeLut: brand.creativeLut ? resolve(brand.creativeLut) : null,
+    grade: {
+      camera: media.camera,
+      technicalLut: rule && isLog ? resolve(rule.technicalLut) : null,
+      creativeLut: brand.creativeLut ? resolve(brand.creativeLut) : null,
+    },
+    warning:
+      rule && !isLog
+        ? `${media.camera}: el video es de ${media.bitDepth} bits, parece ya graduado; no se aplica el LUT log`
+        : null,
   };
+}
+
+async function planGrade(ctx: StageContext): Promise<Grade> {
+  return gradeFor(await loadMedia(ctx), ctx.brand.brand, ctx.brand.resolve).grade;
 }
 
 export const colorStage: Stage = {
   name: "color",
-  version: 1,
+  version: 2,
+  async skip(ctx) {
+    const { grade, warning } = gradeFor(await loadMedia(ctx), ctx.brand.brand, ctx.brand.resolve);
+    if (warning) ctx.warn(warning);
+    return grade.technicalLut === null && grade.creativeLut === null ? "sin LUT que aplicar" : null;
+  },
   async inputs(ctx) {
     const grade = await planGrade(ctx);
     const luts = [grade.technicalLut, grade.creativeLut].filter((l): l is string => l !== null);

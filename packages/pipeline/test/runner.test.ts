@@ -126,6 +126,41 @@ describe("runPipeline", () => {
     expect(r.events).toEqual(["fail:bad"]);
   });
 
+  it("a skipped stage does not run, records why, and removes outputs from an earlier run", async () => {
+    // Switching a project from reel-hablado to rodada-con-musica must not leave the old cuts.json for compose to use.
+    const dir = await project();
+    let reason: string | null = null;
+    let runs = 0;
+    const file = (ctx: StageContext) => join(ctx.paths.work, "x.txt");
+    const x: Stage = {
+      name: "x",
+      version: 1,
+      inputs: async () => [],
+      skip: async () => reason,
+      run: async (ctx) => {
+        runs++;
+        await writeFile(file(ctx), "X");
+        return [file(ctx)];
+      },
+    };
+    await runPipeline(dir, [x]);
+    const written = (await readState(dir)).stages.x!.outputs[0]!;
+    reason = "no aplica a rodada-con-musica";
+    const events: { type: string; detail?: string }[] = [];
+    await runPipeline(dir, [x], { onEvent: (e) => events.push(e) });
+    const st = (await readState(dir)).stages.x!;
+    expect(runs).toBe(1);
+    expect(st.status).toBe("skipped");
+    expect(st.skipReason).toBe("no aplica a rodada-con-musica");
+    expect(st.outputs).toEqual([]);
+    await expect(access(written)).rejects.toThrow();
+    expect(events).toContainEqual({ stage: "x", type: "skip", detail: "no aplica a rodada-con-musica" });
+    reason = null;
+    await runPipeline(dir, [x]);
+    expect(runs).toBe(2);
+    expect((await readState(dir)).stages.x!.status).toBe("done");
+  });
+
   it("forwards stage warnings to the caller", async () => {
     const dir = await project();
     const warner: Stage = {

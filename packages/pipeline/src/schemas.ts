@@ -26,6 +26,8 @@ export const MediaSchema = z.object({
   height: z.number().int().positive(),
   fps: z.number().positive(),
   vfr: z.boolean(),
+  /** Bits per channel of the video (8 = consumer/graded, ≥10 = log/HDR capable). */
+  bitDepth: z.number().int().positive().default(8),
   durationSec: z.number().positive(),
   videoCodec: z.string(),
 });
@@ -121,7 +123,7 @@ export const AudioPlanSchema = z.object({
 });
 export type AudioPlan = z.infer<typeof AudioPlanSchema>;
 
-export const StageStatusSchema = z.enum(["pending", "running", "done", "approved", "failed"]);
+export const StageStatusSchema = z.enum(["pending", "running", "done", "approved", "failed", "skipped"]);
 export type StageStatus = z.infer<typeof StageStatusSchema>;
 
 export const StageStateSchema = z.object({
@@ -131,6 +133,8 @@ export const StageStateSchema = z.object({
   updatedAt: z.string().nullable(),
   error: z.string().nullable(),
   attempts: z.number().int().nonnegative(),
+  /** Why the stage did not apply to this project (status "skipped"). */
+  skipReason: z.string().nullable().default(null),
 });
 export type StageState = z.infer<typeof StageStateSchema>;
 

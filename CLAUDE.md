@@ -27,5 +27,6 @@ A new test that shells out to ffmpeg/say/mlx/Remotion belongs in a `*.media.test
 - Node 24 runs TS directly: erasable syntax only, explicit `.ts`/`.tsx` import extensions.
 - Stages never write to `01_raw/`; they write JSON decisions to `02_work/`, validated with their schema on read and write. Only preview/render produce media from the source.
 - A stage's `inputs()` must list every file/value it depends on — that is what makes re-runs incremental.
+- A stage that does not apply (preset table in `src/presets.ts`, or nothing to do) returns a reason from `skip()`: the runner deletes its old outputs and marks it `skipped`; downstream stages must work without its JSON.
 - Final encode uses libx264 with bitexact flags (deterministic); VideoToolbox only for proxies/previews.
 - Zero paid dependencies; nothing leaves the machine.

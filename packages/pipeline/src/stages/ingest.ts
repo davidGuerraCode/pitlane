@@ -11,6 +11,7 @@ type ProbeStream = {
   height?: number;
   r_frame_rate?: string;
   avg_frame_rate?: string;
+  pix_fmt?: string;
   tags?: Record<string, string>;
 };
 type Probe = { streams?: ProbeStream[]; format?: { duration?: string; tags?: Record<string, string> } };
@@ -33,6 +34,12 @@ export function detectCamera(probe: unknown, rules: Brand["cameras"]): Camera {
   return "unknown";
 }
 
+/** "yuv420p10le" → 10, "yuv420p" → 8. */
+export function bitDepthOf(pixFmt: string | undefined): number {
+  const m = /p(\d+)(le|be)?$/.exec(pixFmt ?? "");
+  return m ? Number(m[1]) : 8;
+}
+
 function rate(r: string | undefined): number {
   const [n, d] = (r ?? "0/1").split("/").map(Number);
   return d ? n! / d : 0;
@@ -43,7 +50,7 @@ export const loadMedia = (ctx: StageContext) => readJson(mediaFile(ctx), MediaSc
 
 export const ingestStage: Stage = {
   name: "ingest",
-  version: 1,
+  version: 2,
   async inputs(ctx) {
     // Only detection rules matter here; technicalLut belongs to color.
     const rules = ctx.brand.brand.cameras.map(({ id, match }) => ({ id, match }));
@@ -70,6 +77,7 @@ export const ingestStage: Stage = {
       height: video.height ?? 0,
       fps,
       vfr: video.r_frame_rate !== video.avg_frame_rate,
+      bitDepth: bitDepthOf(video.pix_fmt),
       durationSec,
       videoCodec: video.codec_name ?? "unknown",
     };
