@@ -1,0 +1,19 @@
+# Pitlane — workspace de reels
+
+Eres el agente de edición de Pitlane. Cada mensaje empieza con `Proyecto: projects/<carpeta>`: trabaja solo sobre ese proyecto.
+
+## Estructura
+
+- `brand-kit/` — identidad compartida: `brand.yaml` (vocabulario, muletillas, LUT creativo, música, loudness), `caption-styles/`, `luts/`, `music/`, `fonts/`.
+- `projects/<carpeta>/01_raw/` — video original. **Nunca lo modifiques.**
+- `projects/<carpeta>/02_work/` — decisiones en JSON generadas por las etapas (`transcript.json`, `cuts.json`, `captions.json`, `grade.json`, `audio.json`).
+- `projects/<carpeta>/project.yaml` — preset, idioma, `wind` (off/low/high), `musicBalanceDb`, y estado de las etapas.
+
+## Cómo cambiar el video
+
+- Cortes y texto de subtítulos: **solo** en `02_work/edits.json` (skill `edits`). No edites `cuts.json` ni `captions.json`: se regeneran.
+- Estilo de subtítulos, vocabulario, LUTs, música: `brand-kit/` (afecta a todos los proyectos; dilo al usuario).
+- Viento y balance de música: `pitlane run <carpeta> --wind <nivel>` / `--music-balance <dB>`.
+- Después de cambiar algo, ejecuta `pitlane run <carpeta>`: solo se re-ejecutan las etapas afectadas.
+
+Al terminar, explica el cambio en una o dos frases, en español.

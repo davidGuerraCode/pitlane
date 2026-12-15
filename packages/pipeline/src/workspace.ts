@@ -1,4 +1,4 @@
-import { access, chmod, copyFile, mkdir, symlink, writeFile } from "node:fs/promises";
+import { access, chmod, copyFile, lstat, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { stringify } from "yaml";
 import { type ProjectState, STAGE_NAMES } from "./schemas.ts";
@@ -60,7 +60,21 @@ async function writeIfMissing(file: string, content: string): Promise<void> {
   if (!(await exists(file))) await writeFile(file, content);
 }
 
-export async function initWorkspace(root: string): Promise<void> {
+const DEFAULT_SKILLS_DIR = resolve(import.meta.dirname, "../../../skills");
+const AGENT_CONTEXT = join(import.meta.dirname, "agent-context.md");
+
+/** Claude Code reads CLAUDE.md and .claude/skills from its working directory, the workspace root. */
+async function linkAgentContext(root: string, skillsDir: string): Promise<void> {
+  await writeIfMissing(join(root, "CLAUDE.md"), await readFile(AGENT_CONTEXT, "utf8"));
+  await mkdir(join(root, ".claude"), { recursive: true });
+  const link = join(root, ".claude", "skills");
+  const current = await lstat(link).catch(() => null);
+  if (current && !current.isSymbolicLink()) return; // the user's own skills folder
+  if (current) await rm(link);
+  await symlink(skillsDir, link);
+}
+
+export async function initWorkspace(root: string, opts: { skillsDir?: string } = {}): Promise<void> {
   const kit = join(root, "brand-kit");
   for (const d of BRAND_KIT_DIRS) await mkdir(join(kit, d), { recursive: true });
   await mkdir(join(root, "projects"), { recursive: true });
@@ -69,6 +83,7 @@ export async function initWorkspace(root: string): Promise<void> {
     join(kit, "caption-styles", "default.json"),
     `${JSON.stringify(DEFAULT_CAPTION_STYLE, null, 2)}\n`,
   );
+  await linkAgentContext(root, opts.skillsDir ?? DEFAULT_SKILLS_DIR);
 }
 
 export function slugify(title: string): string {
