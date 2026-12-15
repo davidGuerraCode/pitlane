@@ -1,5 +1,5 @@
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { readState, writeState } from "./state.ts";
 import { projectPaths } from "./workspace.ts";
 
@@ -8,6 +8,14 @@ const SETTINGS = ["preset", "language", "wind", "musicBalanceDb"] as const;
 /** Bookkeeping files that must not roll back with the decisions. */
 const EXCLUDE = new Set(["agent-cards.json"]);
 const SETTINGS_FILE = "_settings.json";
+/** Brand Kit files (relative to brand-kit/) captured by snapshots that ask for them, under BRAND_DIR. */
+const BRAND_DIR = "_brand";
+
+async function brandFiles(kit: string): Promise<string[]> {
+  const styles = await readdir(join(kit, "caption-styles")).catch(() => [] as string[]);
+  return ["brand.yaml", ...styles.filter((f) => f.endsWith(".json")).map((f) => `caption-styles/${f}`)];
+}
+const readOrNull = (f: string) => readFile(f, "utf8").catch(() => null);
 const ID = /^[0-9TZ-]+-[\w-]+$/;
 
 const historyDir = (projectDir: string) => join(projectPaths(projectDir).work, "history");
@@ -27,14 +35,23 @@ function snapshotPath(projectDir: string, id: string): string {
   return join(historyDir(projectDir), id);
 }
 
-/** Copy every decision JSON in 02_work and the editable settings. Returns the snapshot id. */
-export async function snapshot(projectDir: string, label: string): Promise<string> {
+/**
+ * Copy every decision JSON in 02_work and the editable settings, plus — with `brandKit` — the Brand Kit's
+ * brand.yaml and caption styles (an agent turn may change those). Returns the snapshot id.
+ */
+export async function snapshot(projectDir: string, label: string, opts: { brandKit?: string } = {}): Promise<string> {
   const work = projectPaths(projectDir).work;
   const id = `${new Date().toISOString().replace(/[:.]/g, "-")}-${label.replace(/[^\w-]/g, "_")}`;
   const dir = snapshotPath(projectDir, id);
   await mkdir(dir, { recursive: true });
   for (const f of await decisionFiles(work)) await copyFile(join(work, f), join(dir, f));
   await writeFile(join(dir, SETTINGS_FILE), JSON.stringify(await settingsOf(projectDir)));
+  if (opts.brandKit) {
+    const files: Record<string, string | null> = {};
+    for (const f of await brandFiles(opts.brandKit)) files[f] = await readOrNull(join(opts.brandKit, f));
+    await mkdir(join(dir, BRAND_DIR));
+    await writeFile(join(dir, BRAND_DIR, "files.json"), JSON.stringify({ kit: opts.brandKit, files }));
+  }
   return id;
 }
 
@@ -42,7 +59,7 @@ export async function snapshot(projectDir: string, label: string): Promise<strin
 export async function diff(projectDir: string, id: string): Promise<string[]> {
   const dir = snapshotPath(projectDir, id);
   const work = projectPaths(projectDir).work;
-  const before = (await readdir(dir)).filter((f) => f !== SETTINGS_FILE);
+  const before = (await readdir(dir)).filter((f) => f !== SETTINGS_FILE && f !== BRAND_DIR);
   const now = await decisionFiles(work);
   const changed: string[] = [];
   for (const f of new Set([...before, ...now])) {
@@ -55,7 +72,18 @@ export async function diff(projectDir: string, id: string): Promise<string[]> {
   for (const k of SETTINGS) {
     if (JSON.stringify(saved[k]) !== JSON.stringify(current[k])) changed.push(`project.yaml#${k}`);
   }
+  const brand = await savedBrand(dir);
+  if (brand) {
+    for (const f of new Set([...Object.keys(brand.files), ...(await brandFiles(brand.kit))])) {
+      if ((brand.files[f] ?? null) !== (await readOrNull(join(brand.kit, f)))) changed.push(`brand-kit/${f}`);
+    }
+  }
   return changed;
+}
+
+async function savedBrand(dir: string): Promise<{ kit: string; files: Record<string, string | null> } | null> {
+  const raw = await readOrNull(join(dir, BRAND_DIR, "files.json"));
+  return raw === null ? null : JSON.parse(raw);
 }
 
 /** Put decisions and settings back as they were; files created since are removed. Media and stage state stay. */
@@ -64,7 +92,7 @@ export async function restore(projectDir: string, id: string): Promise<void> {
   const work = projectPaths(projectDir).work;
   let saved: string[];
   try {
-    saved = (await readdir(dir)).filter((f) => f !== SETTINGS_FILE);
+    saved = (await readdir(dir)).filter((f) => f !== SETTINGS_FILE && f !== BRAND_DIR);
   } catch {
     throw new Error(`unknown snapshot: ${id}`);
   }
@@ -72,6 +100,17 @@ export async function restore(projectDir: string, id: string): Promise<void> {
   for (const f of saved) await copyFile(join(dir, f), join(work, f));
   const settings = JSON.parse(await readFile(join(dir, SETTINGS_FILE), "utf8"));
   await writeState(projectDir, { ...(await readState(projectDir)), ...settings });
+  const brand = await savedBrand(dir);
+  if (brand) {
+    for (const f of await brandFiles(brand.kit)) if (!(f in brand.files)) await rm(join(brand.kit, f));
+    for (const [f, content] of Object.entries(brand.files)) {
+      if (content === null) await rm(join(brand.kit, f), { force: true });
+      else {
+        await mkdir(dirname(join(brand.kit, f)), { recursive: true });
+        await writeFile(join(brand.kit, f), content);
+      }
+    }
+  }
 }
 
 export async function listSnapshots(projectDir: string): Promise<{ id: string; label: string }[]> {

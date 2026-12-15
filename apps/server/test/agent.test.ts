@@ -122,6 +122,20 @@ describe("agent turn", () => {
     expect(s.events.map((e) => e.type)).toEqual(["tool", "text", "card"]);
   });
 
+  it("a Brand Kit caption-style change re-runs captions and preview, and Deshacer puts the style back", async () => {
+    const s = await setup({});
+    const styleFile = join(s.workspace, "brand-kit", "caption-styles", "default.json");
+    const before = await readFile(styleFile, "utf8");
+    const bigger = JSON.stringify({ ...JSON.parse(before), fontSize: 100 });
+    await s.setScript({ writes: [{ path: "brand-kit/caption-styles/default.json", content: bigger }] });
+    const card = (await s.agents.turn(s.id, "subtítulos más grandes"))!;
+    expect(card.changed).toEqual(["brand-kit/caption-styles/default.json"]);
+    expect(s.started).toEqual(["captions", "preview"]);
+    await s.json(`/api/projects/${s.id}/cards/${card.id}/undo`, "POST", {});
+    await s.jobs.idle(s.id);
+    expect(await readFile(styleFile, "utf8")).toBe(before);
+  });
+
   it("shows a broken decision file as a failed card that Deshacer repairs", async () => {
     const s = await setup({});
     await s.setScript({

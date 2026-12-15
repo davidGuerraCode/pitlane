@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createProject, getProjects, importClip, type ProjectSummary } from "../api.ts";
+import { createProject, getProjects, importClip, type ProjectSummary, run } from "../api.ts";
 
 const PRESETS = [
   ["reel-hablado", "Reel hablado"],
@@ -24,7 +24,10 @@ export function Projects() {
     setError(null);
     try {
       const { id } = await createProject(title, preset);
-      if (clip.trim()) await importClip(id, clip.trim());
+      if (clip.trim()) {
+        await importClip(id, clip.trim());
+        await run(id);
+      }
       location.assign(`/p/${encodeURIComponent(id)}`);
     } catch (err) {
       setError((err as Error).message);

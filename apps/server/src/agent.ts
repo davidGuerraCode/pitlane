@@ -128,7 +128,7 @@ export class Agents {
   private async runTurn(projectId: string, message: string): Promise<ResultCard | null> {
     const dir = this.dir(projectId);
     await mkdir(join(dir, "02_work"), { recursive: true });
-    const snapshotId = await snapshot(dir, "agent");
+    const snapshotId = await snapshot(dir, "agent", { brandKit: join(this.workspace, "brand-kit") });
     const { agentSessionId } = await readState(dir);
     const args = [
       "-p",

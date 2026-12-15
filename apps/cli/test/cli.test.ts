@@ -1,5 +1,4 @@
 import { spawnSync } from "node:child_process";
-import { once } from "node:events";
 import { mkdtemp } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -46,8 +45,9 @@ describe("pitlane run options", () => {
 describe("pitlane ui", () => {
   it("says Pitlane is probably already open when the port is taken, instead of a stack trace", async () => {
     const ws = await mkdtemp(join(tmpdir(), "pitlane-cli-"));
+    // Occupy the port; if something (e.g. a running Pitlane) already holds it, that serves the same purpose.
     const busy = createServer().listen(4310, "127.0.0.1");
-    await once(busy, "listening");
+    await new Promise((done) => busy.once("listening", done).once("error", done));
     try {
       const r = spawnSync("node", [MAIN, "ui", "--no-open"], {
         encoding: "utf8",
@@ -57,7 +57,7 @@ describe("pitlane ui", () => {
       expect(r.status).toBe(1);
       expect(r.stderr).toContain("el puerto 4310 está ocupado (¿ya está abierto Pitlane?)");
     } finally {
-      busy.close();
+      if (busy.listening) busy.close();
     }
   });
 });
