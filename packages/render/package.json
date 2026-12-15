@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/render-overlay.ts"
+    ".": "./src/render-overlay.ts",
+    "./player": "./src/player.ts"
   },
   "dependencies": {
     "@remotion/bundler": "4.0.549",

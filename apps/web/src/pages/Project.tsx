@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import { putEdits, run, useProject } from "../api.ts";
+import { fileUrl, patchSettings, putEdits, run, useProject } from "../api.ts";
+import { LutCompare } from "../components/LutCompare.tsx";
+import { PreviewPane } from "../components/PreviewPane.tsx";
+import { RideTimeline } from "../components/RideTimeline.tsx";
 import { StageRail } from "../components/StageRail.tsx";
 import { TranscriptEditor } from "../components/TranscriptEditor.tsx";
 
@@ -49,10 +52,23 @@ export function Project({ id }: { id: string }) {
       <div
         className={`grid min-h-0 flex-1 gap-4 p-4 ${brandOpen ? "grid-cols-[320px_minmax(0,1fr)_300px]" : "grid-cols-[320px_minmax(0,1fr)]"}`}
       >
-        <section data-slot="preview" className="min-w-0 overflow-auto" />
+        <section data-slot="preview" className="min-w-0 space-y-4 overflow-auto">
+          <PreviewPane id={id} project={project} />
+          {project.media && (
+            <LutCompare
+              compareUrl={`${fileUrl(id, project.media.proxy).replace(/[^/]+$/, "grade-compare.jpg")}?v=${project.state.stages.color?.inputHash ?? ""}`}
+              skipReason={project.status.find((s) => s.name === "color")?.skipReason ?? null}
+            />
+          )}
+        </section>
         <section data-slot="work" className="min-w-0 overflow-auto">
           {ride ? (
-            <p className="opacity-60">Línea de tiempo de la rodada</p>
+            <RideTimeline
+              waveformUrl={`/api/projects/${encodeURIComponent(id)}/waveform.png?v=${project.state.stages.ingest?.inputHash ?? ""}`}
+              wind={project.state.wind}
+              musicBalanceDb={project.state.musicBalanceDb}
+              onChange={(s) => void patchSettings(id, s)}
+            />
           ) : project.transcript ? (
             <TranscriptEditor
               words={project.transcript.words}

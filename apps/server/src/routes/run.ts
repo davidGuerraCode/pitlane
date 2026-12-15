@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { approve, EditsSchema, readState, saveEdits, writeState } from "@pitlane/pipeline";
+import { approve, EditsSchema, readState, restore, saveEdits, writeState } from "@pitlane/pipeline";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
@@ -64,6 +64,19 @@ export function runRoutes(workspace: string, jobs: ProjectJobs) {
     if (!r.success) return c.json({ error: r.error.message }, 400);
     const dir = c.get("dir");
     await writeState(dir, { ...(await readState(dir)), ...r.data });
+    void jobs.enqueue(c.req.param("id"), {});
+    return c.json({ queued: true }, 202);
+  });
+
+  // "Volver a vN": bring back the decisions an earlier preview was made from, then re-run.
+  app.post("/:id/restore", async (c) => {
+    const r = z.object({ snapshotId: z.string() }).safeParse(await body(c));
+    if (!r.success) return c.json({ error: r.error.message }, 400);
+    try {
+      await restore(c.get("dir"), r.data.snapshotId);
+    } catch {
+      return c.json({ error: "versión no encontrada" }, 404);
+    }
     void jobs.enqueue(c.req.param("id"), {});
     return c.json({ queued: true }, 202);
   });

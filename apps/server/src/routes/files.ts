@@ -1,6 +1,6 @@
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
-import { extname } from "node:path";
+import { rename, stat } from "node:fs/promises";
+import { extname, join } from "node:path";
 import { Readable } from "node:stream";
 import { Hono } from "hono";
 import { safeJoin } from "../guard.ts";
@@ -41,6 +41,53 @@ export async function sendFile(file: string, range: string | undefined): Promise
   return new Response(body, {
     headers: { "content-type": type, "content-length": String(size), "accept-ranges": "bytes" },
   });
+}
+
+export type Exec = (cmd: string, args: string[]) => Promise<unknown>;
+
+const mtime = (f: string) =>
+  stat(f).then(
+    (s) => s.mtimeMs,
+    () => null,
+  );
+
+/** `GET /api/projects/:id/waveform.png`: drawn once from the ingest audio, then served from 02_work. */
+export function waveformRoutes(workspace: string, exec: Exec) {
+  const app = new Hono();
+  const drawing = new Map<string, Promise<unknown>>();
+  app.get("/:id/waveform.png", async (c) => {
+    const dir = await projectDirOf(workspace, c.req.param("id"));
+    if (!dir) return c.text("not found", 404);
+    const wav = join(dir, "02_work", "audio.wav");
+    const png = join(dir, "02_work", "waveform.png");
+    const wavTime = await mtime(wav);
+    const pngTime = await mtime(png);
+    if (pngTime === null || (wavTime !== null && wavTime > pngTime)) {
+      if (wavTime === null) return c.text("not found", 404);
+      let job = drawing.get(png);
+      if (!job) {
+        const tmp = `${png}.tmp.png`;
+        job = exec("ffmpeg", [
+          "-y",
+          "-v",
+          "error",
+          "-i",
+          wav,
+          "-filter_complex",
+          "showwavespic=s=1600x160:colors=#d4af37",
+          "-frames:v",
+          "1",
+          tmp,
+        ])
+          .then(() => rename(tmp, png))
+          .finally(() => drawing.delete(png));
+        drawing.set(png, job);
+      }
+      await job;
+    }
+    return sendFile(png, undefined);
+  });
+  return app;
 }
 
 export function fileRoutes(workspace: string) {

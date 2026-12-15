@@ -1,10 +1,10 @@
-import { STAGES, type Stage } from "@pitlane/pipeline";
+import { run, STAGES, type Stage } from "@pitlane/pipeline";
 import { Hono } from "hono";
 import { Agents } from "./agent.ts";
 import { localOnly } from "./guard.ts";
 import { ProjectJobs } from "./jobs.ts";
 import { agentRoutes } from "./routes/agent.ts";
-import { fileRoutes } from "./routes/files.ts";
+import { type Exec, fileRoutes, waveformRoutes } from "./routes/files.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { runRoutes } from "./routes/run.ts";
 
@@ -16,6 +16,8 @@ export type AppOptions = {
   webDist?: string;
   /** Pipeline stages; tests inject fakes. */
   stages?: Stage[];
+  /** Runs ffmpeg for server-side helpers (waveform); tests inject a fake. */
+  exec?: Exec;
 };
 
 export function createApp(opts: AppOptions) {
@@ -27,6 +29,10 @@ export function createApp(opts: AppOptions) {
   app.route("/api/projects", projectRoutes(opts.workspace, stages));
   app.route("/api/projects", runRoutes(opts.workspace, jobs));
   app.route("/api/projects", agentRoutes(opts.workspace, agents));
+  app.route(
+    "/api/projects",
+    waveformRoutes(opts.workspace, opts.exec ?? ((cmd, args) => run(cmd, args, { log: "/dev/null" }))),
+  );
   app.route("/files", fileRoutes(opts.workspace));
   return { app, jobs, agents, ready: jobs.recover() };
 }

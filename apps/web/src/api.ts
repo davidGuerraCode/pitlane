@@ -55,8 +55,12 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 const p = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
-export const fileUrl = (id: string, abs: string, projectRoot: string) =>
-  `/files/${encodeURIComponent(id)}/${abs.slice(projectRoot.length + 1)}`;
+/** URL of a file inside the project, from the absolute path the pipeline recorded. */
+export function fileUrl(id: string, abs: string): string {
+  const marker = `/projects/${id}/`;
+  const rel = abs.slice(abs.lastIndexOf(marker) + marker.length);
+  return `/files/${encodeURIComponent(id)}/${rel.split("/").map(encodeURIComponent).join("/")}`;
+}
 
 export const getProjects = () => call<ProjectSummary[]>("GET", "/api/projects");
 export const createProject = (title: string, preset: string, language = "es") =>
