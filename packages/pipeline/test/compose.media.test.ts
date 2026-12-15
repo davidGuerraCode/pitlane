@@ -21,6 +21,7 @@ const _media: Media = {
   height: 1080,
   fps: 30,
   vfr: false,
+  bitDepth: 8,
   durationSec: 4,
   videoCodec: "h264",
 };
@@ -30,6 +31,8 @@ const _audio: AudioPlan = {
   targetLufs: -14,
   truePeakDb: -1.5,
   mix: "duck",
+  wind: "off",
+  musicBalanceDb: 0,
 };
 const _cuts = {
   keep: [

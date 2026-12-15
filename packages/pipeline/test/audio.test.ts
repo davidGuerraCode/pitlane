@@ -65,6 +65,8 @@ describe("audioFilter", () => {
     targetLufs: -14,
     truePeakDb: -1.5,
     mix: "duck",
+    wind: "off",
+    musicBalanceDb: 0,
   };
 
   it("normalizes voice only without music", () => {

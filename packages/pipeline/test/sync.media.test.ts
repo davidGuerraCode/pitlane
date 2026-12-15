@@ -13,6 +13,8 @@ const audio: AudioPlan = {
   targetLufs: -14,
   truePeakDb: -1.5,
   mix: "duck",
+  wind: "off",
+  musicBalanceDb: 0,
 };
 
 function streamDurations(file: string) {
@@ -83,6 +85,7 @@ describe("audio/video sync across many cuts", () => {
       height: 180,
       fps: 29.97,
       vfr: false,
+      bitDepth: 8,
       durationSec: 60,
       videoCodec: "h264",
     };

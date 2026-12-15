@@ -1,8 +1,18 @@
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { access, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { z } from "zod";
 
 /** Read and validate a stage JSON file; the error names the file. */
+/** Like readJson, but null when the file does not exist (its stage was skipped). */
+export async function readJsonIfExists<S extends z.ZodType>(file: string, schema: S): Promise<z.infer<S> | null> {
+  try {
+    await access(file);
+  } catch {
+    return null;
+  }
+  return readJson(file, schema);
+}
+
 export async function readJson<S extends z.ZodType>(file: string, schema: S): Promise<z.infer<S>> {
   let raw: unknown;
   try {
