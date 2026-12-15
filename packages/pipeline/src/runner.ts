@@ -75,7 +75,8 @@ export async function makeContext(
 
 export async function computeInputHash(stage: Stage, ctx: StageContext): Promise<string> {
   const reason = (await stage.skip?.(ctx)) ?? null;
-  if (reason !== null) return hashInputs([stage.name, String(stage.version), "skipped", reason]);
+  // A skip depends only on its reason, not on how the stage would run: a version bump must not re-skip it.
+  if (reason !== null) return hashInputs([stage.name, "skipped", reason]);
   return hashInputs([stage.name, String(stage.version), ...(await stage.inputs(ctx))]);
 }
 

@@ -39,4 +39,20 @@ describe("projectStatus", () => {
     ]);
     expect(after[1]!.skipReason).toBe("no aplica");
   });
+
+  it("keeps a skipped stage current when only the stage's version changed", async () => {
+    // Upgrading Pitlane bumps stage versions; a ride's skipped cut/captions stages would still skip for the
+    // same reason, so they must not show as stale or re-run.
+    const { dir } = await emptyProject();
+    const v1: Stage = {
+      name: "cuts",
+      version: 1,
+      inputs: async () => [],
+      run: async () => [],
+      skip: async () => "preset",
+    };
+    await runPipeline(dir, [v1]);
+    const v2 = { ...v1, version: 2 };
+    expect((await projectStatus(dir, [v2]))[0]!.current).toBe(true);
+  });
 });
