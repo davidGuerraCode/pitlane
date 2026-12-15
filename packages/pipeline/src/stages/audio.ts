@@ -10,6 +10,8 @@ export const loadAudio = (ctx: StageContext) => readJson(audioFile(ctx), AudioPl
 
 const DUCK = { threshold: 0.05, ratio: 8, attackMs: 20, releaseMs: 300 };
 const FORMAT = "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo";
+/** In balance mode each stem is normalized to this loudness before mixing, so neither buries the other. */
+const STEM_LUFS = -23;
 
 async function planAudio(ctx: StageContext): Promise<AudioPlan> {
   const { preset } = await readState(ctx.projectDir);
@@ -22,6 +24,7 @@ async function planAudio(ctx: StageContext): Promise<AudioPlan> {
     duck: DUCK,
     targetLufs: brand.loudness.targetLufs,
     truePeakDb: brand.loudness.truePeakDb,
+    mix: preset === "rodada-con-musica" ? "balance" : "duck",
   };
 }
 
@@ -32,10 +35,20 @@ async function planAudio(ctx: StageContext): Promise<AudioPlan> {
 export function audioFilter(plan: AudioPlan, musicInputIndex: number | null, durationSec: number): string {
   const loudnorm = `loudnorm=I=${plan.targetLufs}:TP=${plan.truePeakDb}:LRA=11`;
   if (!plan.music || musicInputIndex === null) return `[va]${FORMAT},${loudnorm}[aout]`;
+  const musicIn = `[${musicInputIndex}:a]${FORMAT},atrim=duration=${durationSec},asetpts=N/SR/TB`;
+  if (plan.mix === "balance") {
+    // Ride footage: engine/wind is constant, so ducking would keep the music down the whole video.
+    const stem = `loudnorm=I=${STEM_LUFS}:TP=-2:LRA=11,${FORMAT}`;
+    return [
+      `[va]${FORMAT},${stem}[vbal]`,
+      `${musicIn},${stem}[mbal]`,
+      `[vbal][mbal]amix=inputs=2:duration=first:normalize=0,${loudnorm}[aout]`,
+    ].join(";");
+  }
   const d = plan.duck;
   return [
     `[va]${FORMAT},asplit=2[vmix][vkey]`,
-    `[${musicInputIndex}:a]${FORMAT},volume=${plan.music.gainDb}dB,atrim=duration=${durationSec},asetpts=N/SR/TB[m]`,
+    `${musicIn},volume=${plan.music.gainDb}dB[m]`,
     `[m][vkey]sidechaincompress=threshold=${d.threshold}:ratio=${d.ratio}:attack=${d.attackMs}:release=${d.releaseMs}[mduck]`,
     `[vmix][mduck]amix=inputs=2:duration=first:normalize=0,${loudnorm}[aout]`,
   ].join(";");
@@ -43,7 +56,7 @@ export function audioFilter(plan: AudioPlan, musicInputIndex: number | null, dur
 
 export const audioStage: Stage = {
   name: "audio",
-  version: 1,
+  version: 2,
   async inputs(ctx) {
     const { preset } = await readState(ctx.projectDir);
     const { brand, resolve } = ctx.brand;
