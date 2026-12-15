@@ -17,6 +17,10 @@ export const localOnly: MiddlewareHandler = async (c, next) => {
     return c.text("forbidden origin", 403);
   }
   await next();
+  // No other site may frame the app (clickjacking on Aprobar / Deshacer / Render).
+  c.res.headers.set("x-frame-options", "DENY");
+  if (!c.res.headers.has("content-security-policy"))
+    c.res.headers.set("content-security-policy", "frame-ancestors 'none'");
 };
 
 /** `rel` resolved inside `root` with symlinks followed, or null when it escapes `root` or does not exist. */

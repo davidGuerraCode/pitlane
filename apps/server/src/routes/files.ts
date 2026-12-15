@@ -6,7 +6,8 @@ import { Hono } from "hono";
 import { safeJoin } from "../guard.ts";
 import { projectDirOf } from "../projects.ts";
 
-const TYPES: Record<string, string> = {
+/** Types a project file may be served as: media and data only, never anything a browser would run. */
+const MEDIA_TYPES: Record<string, string> = {
   ".mp4": "video/mp4",
   ".mov": "video/quicktime",
   ".json": "application/json",
@@ -14,6 +15,16 @@ const TYPES: Record<string, string> = {
   ".png": "image/png",
   ".wav": "audio/wav",
   ".mp3": "audio/mpeg",
+};
+/** Project files are user/agent content: no sniffing, and sandboxed if a browser opens one directly. */
+const UNTRUSTED_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "content-security-policy": "sandbox; default-src 'none'; frame-ancestors 'none'",
+};
+
+/** The built web app, which is ours. */
+const WEB_TYPES: Record<string, string> = {
+  ...MEDIA_TYPES,
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",
   ".css": "text/css",
@@ -22,9 +33,14 @@ const TYPES: Record<string, string> = {
 };
 
 /** Serve `file` with HTTP Range support (video seeking). */
-export async function sendFile(file: string, range: string | undefined): Promise<Response> {
+export async function sendFile(
+  file: string,
+  range: string | undefined,
+  types: Record<string, string> = MEDIA_TYPES,
+  extra: Record<string, string> = UNTRUSTED_HEADERS,
+): Promise<Response> {
   const { size } = await stat(file);
-  const type = TYPES[extname(file).toLowerCase()] ?? "application/octet-stream";
+  const type = types[extname(file).toLowerCase()] ?? "application/octet-stream";
   const m = range ? /^bytes=(\d*)-(\d*)$/.exec(range) : null;
   if (m && (m[1] || m[2])) {
     const start = m[1] ? Number(m[1]) : size - Number(m[2]);
@@ -39,12 +55,13 @@ export async function sendFile(file: string, range: string | undefined): Promise
         "content-length": String(end - start + 1),
         "content-range": `bytes ${start}-${end}/${size}`,
         "accept-ranges": "bytes",
+        ...extra,
       },
     });
   }
   const body = Readable.toWeb(createReadStream(file)) as ReadableStream;
   return new Response(body, {
-    headers: { "content-type": type, "content-length": String(size), "accept-ranges": "bytes" },
+    headers: { "content-type": type, "content-length": String(size), "accept-ranges": "bytes", ...extra },
   });
 }
 
@@ -108,7 +125,7 @@ export function webRoutes(dist: string) {
           () => false,
         )
       : false;
-    return sendFile(isFile && file ? file : join(dist, "index.html"), undefined);
+    return sendFile(isFile && file ? file : join(dist, "index.html"), undefined, WEB_TYPES, {});
   });
   return app;
 }

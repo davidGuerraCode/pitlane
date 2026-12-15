@@ -18,3 +18,26 @@ describe("web app", () => {
     expect(await (await s.req("/assets/../../../etc/passwd")).text()).toBe("<!doctype html>app");
   });
 });
+
+describe("project files", () => {
+  it("never serves a project file as a page that runs script on the app's origin", async () => {
+    const s = await server();
+    const r = await s.json("/api/projects", "POST", { title: "Ruta", preset: "reel-hablado" });
+    const id = ((await r.json()) as { id: string }).id;
+    await writeFile(join(s.workspace, "projects", id, "01_raw", "x.html"), "<script>alert(1)</script>");
+    await writeFile(join(s.workspace, "projects", id, "01_raw", "x.svg"), "<svg onload=alert(1)/>");
+    for (const f of ["x.html", "x.svg"]) {
+      const res = await s.req(`/files/${id}/01_raw/${f}`);
+      expect(res.headers.get("content-type")).toBe("application/octet-stream");
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(res.headers.get("content-security-policy")).toContain("sandbox");
+    }
+  });
+
+  it("cannot be framed by another site", async () => {
+    const s = await server();
+    const res = await s.req("/api/projects");
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
+    expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+  });
+});
