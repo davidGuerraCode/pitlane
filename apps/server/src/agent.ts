@@ -120,7 +120,15 @@ export class Agents {
 
   /** A one-shot job (e.g. pick highlights) that may write only its own file, checked before it is kept. */
   task(projectId: string, kind: TaskKind): Promise<ResultCard | null> {
-    return this.start(projectId, taskSpec(kind, projectId));
+    const existing = this.running.get(projectId);
+    if (existing) return existing;
+    return taskSpec(kind, projectId, this.workspace).then(
+      (spec) => this.start(projectId, spec),
+      (e: unknown) => {
+        this.emit(projectId, { type: "error", message: e instanceof Error ? e.message : String(e) });
+        return null;
+      },
+    );
   }
 
   private start(projectId: string, spec: TurnSpec): Promise<ResultCard | null> {

@@ -1,10 +1,20 @@
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { CandidatesSchema, HighlightsSchema, readJson, validateHighlights } from "@pitlane/pipeline";
+import { basename, join } from "node:path";
+import {
+  CandidatesSchema,
+  footageOf,
+  HighlightsSchema,
+  MediaSchema,
+  readJson,
+  readState,
+  StorySchema,
+  validateHighlights,
+  validateStory,
+} from "@pitlane/pipeline";
 import type { z } from "zod";
 import { readTools, type TurnSpec } from "./agent.ts";
 
-export type TaskKind = "highlights" | "idea-script" | "idea-shotlist";
+export type TaskKind = "highlights" | "idea-script" | "idea-shotlist" | "story";
 
 /** The first schema problem, in a line the card can show. */
 export function schemaError(error: z.ZodError): string {
@@ -18,19 +28,43 @@ const writeOnly = (projectId: string, file: string) => [
   `Write(projects/${projectId}/${file})`,
 ];
 
-async function checkHighlights(projectDir: string): Promise<string | null> {
-  const work = join(projectDir, "02_work");
-  const raw = await readFile(join(work, "highlights.json"), "utf8");
+/** The file Claude wrote, parsed with its schema, or the reason it cannot be used. */
+async function parseWritten<S extends z.ZodType>(
+  file: string,
+  schema: S,
+): Promise<{ data: z.infer<S> } | { error: string }> {
+  const raw = await readFile(file, "utf8").catch(() => null);
+  if (raw === null) return { error: `falta ${basename(file)}` };
   let json: unknown;
   try {
     json = JSON.parse(raw);
   } catch {
-    return "highlights.json no es JSON válido";
+    return { error: `${basename(file)} no es JSON válido` };
   }
-  const parsed = HighlightsSchema.safeParse(json);
-  if (!parsed.success) return schemaError(parsed.error);
-  return validateHighlights(parsed.data, await readJson(join(work, "candidates.json"), CandidatesSchema));
+  const parsed = schema.safeParse(json);
+  return parsed.success ? { data: parsed.data } : { error: schemaError(parsed.error) };
 }
+
+async function checkHighlights(projectDir: string): Promise<string | null> {
+  const work = join(projectDir, "02_work");
+  const h = await parseWritten(join(work, "highlights.json"), HighlightsSchema);
+  if ("error" in h) return h.error;
+  return validateHighlights(h.data, await readJson(join(work, "candidates.json"), CandidatesSchema));
+}
+
+/** The footage a story may use in this project (clip ranges or the whole video). */
+export async function footage(projectDir: string) {
+  const media = await readJson(join(projectDir, "02_work", "media.json"), MediaSchema);
+  return footageOf(await readState(projectDir), media);
+}
+
+async function checkStory(projectDir: string): Promise<string | null> {
+  const story = await parseWritten(join(projectDir, "02_work", "story.json"), StorySchema);
+  if ("error" in story) return story.error;
+  return validateStory(story.data, await footage(projectDir));
+}
+
+const seconds = (ranges: { start: number; end: number }[]) => ranges.map((r) => `${r.start}–${r.end} s`).join(", ");
 
 /** A task that writes one markdown file and needs no check. */
 function writeTask(projectId: string, file: string, prompt: string): TurnSpec {
@@ -43,8 +77,21 @@ function writeTask(projectId: string, file: string, prompt: string): TurnSpec {
   };
 }
 
-export function taskSpec(kind: TaskKind, projectId: string): TurnSpec {
+export async function taskSpec(kind: TaskKind, projectId: string, workspace: string): Promise<TurnSpec> {
+  const dir = join(workspace, "projects", projectId);
   switch (kind) {
+    case "story": {
+      const { clip } = await readState(dir);
+      const parentRead = clip ? [`Read(projects/${clip.parentId}/02_work/**)`] : [];
+      return {
+        prompt: `Propón una historia para este video y escríbela en 02_work/story.json siguiendo la skill story. Usa solo estos tramos del video: ${seconds(await footage(dir))}.${clip ? ` Es un clip de projects/${clip.parentId}: sus señales y candidatos están en su 02_work.` : ""} No ejecutes nada: Pitlane valida y muestra el resultado.`,
+        tools: [...readTools(projectId), ...parentRead, ...writeOnly(projectId, "02_work/story.json")].join(","),
+        resume: false,
+        brandKit: false,
+        rerun: false,
+        check: checkStory,
+      };
+    }
     case "idea-script":
       return writeTask(
         projectId,

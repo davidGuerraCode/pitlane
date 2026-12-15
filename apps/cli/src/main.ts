@@ -1,15 +1,19 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  applyStory,
   approve,
   createClips,
   createProject,
+  createStory,
+  footageOf,
   importRaw,
   initWorkspace,
+  MediaSchema,
   type Preset,
   type ProjectState,
   projectPaths,
@@ -36,6 +40,8 @@ const USAGE = `pitlane — línea de producción de reels
   pitlane approve <proyecto>
   pitlane render <proyecto> [--force]
   pitlane clips <proyecto>       crea un proyecto por cada momento aprobado (videos largos)
+  pitlane historia <proyecto> [--aplicar]
+    (crea el reel historia con la historia aprobada; --aplicar la usa en este mismo video)
   pitlane open <proyecto>
   pitlane ui [--no-open]        abre el espacio de trabajo en el navegador (http://127.0.0.1:4310)
 
@@ -58,6 +64,7 @@ const { values, positionals } = parseArgs({
     workspace: { type: "string" },
     preset: { type: "string" },
     link: { type: "boolean" },
+    aplicar: { type: "boolean" },
     only: { type: "string" },
     from: { type: "string" },
     force: { type: "boolean" },
@@ -250,6 +257,18 @@ async function main(): Promise<number> {
       const { created, existing } = await createClips(workspace, projectDir(args[0]));
       for (const d of created) console.log(`✓ ${d}`);
       for (const d of existing) console.log(`↷ ${d} (ya existía)`);
+      return 0;
+    }
+    case "historia": {
+      const dir = projectDir(args[0]);
+      if (values.aplicar) {
+        const media = MediaSchema.parse(JSON.parse(readFileSync(join(projectPaths(dir).work, "media.json"), "utf8")));
+        await applyStory(dir, footageOf(await readState(dir), media));
+        console.log(`Historia aplicada. Ejecuta: pitlane run ${args[0]}`);
+        return 0;
+      }
+      const { created, existing } = await createStory(workspace, dir);
+      console.log(created ? `✓ ${created}` : `↷ ${existing} (ya existía)`);
       return 0;
     }
     case "open":

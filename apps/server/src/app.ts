@@ -10,6 +10,7 @@ import { type Exec, fileRoutes, waveformRoutes, webRoutes } from "./routes/files
 import { ideaRoutes } from "./routes/idea.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { runRoutes } from "./routes/run.ts";
+import { storyRoutes } from "./routes/story.ts";
 
 export type AppOptions = {
   workspace: string;
@@ -34,6 +35,7 @@ export function createApp(opts: AppOptions) {
   app.route("/api/projects", agentRoutes(opts.workspace, agents));
   app.route("/api/projects", clipRoutes(opts.workspace, agents));
   app.route("/api/projects", ideaRoutes(opts.workspace, agents));
+  app.route("/api/projects", storyRoutes(opts.workspace, agents, jobs));
   app.route(
     "/api/projects",
     waveformRoutes(opts.workspace, opts.exec ?? ((cmd, args) => run(cmd, args, { log: "/dev/null" }))),

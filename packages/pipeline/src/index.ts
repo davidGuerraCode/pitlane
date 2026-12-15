@@ -14,4 +14,5 @@ export * from "./schemas.ts";
 export * from "./stages/index.ts";
 export * from "./state.ts";
 export * from "./status.ts";
+export * from "./story.ts";
 export * from "./workspace.ts";
