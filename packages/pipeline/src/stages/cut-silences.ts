@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { run } from "../exec.ts";
 import { readJson, writeJson } from "../io.ts";
+import { presetSkip } from "../presets.ts";
 import type { Stage, StageContext } from "../runner.ts";
 import { CutsSchema } from "../schemas.ts";
 import { parseAutoEditorV1, planCuts } from "./cuts-plan.ts";
@@ -14,6 +15,7 @@ export const loadCuts = (ctx: StageContext) => readJson(cutsFile(ctx), CutsSchem
 export const cutSilencesStage: Stage = {
   name: "cut-silences",
   version: 1,
+  skip: (ctx) => presetSkip(ctx, "cut-silences"),
   async inputs(ctx) {
     return [{ file: mediaFile(ctx) }, { file: transcriptFile(ctx) }, ctx.brand.brand.fillers.join("|")];
   },

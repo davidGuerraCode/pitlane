@@ -26,6 +26,8 @@ export const MediaSchema = z.object({
   height: z.number().int().positive(),
   fps: z.number().positive(),
   vfr: z.boolean(),
+  /** Bits per channel of the video (8 = consumer/graded, ≥10 = log/HDR capable). */
+  bitDepth: z.number().int().positive().default(8),
   durationSec: z.number().positive(),
   videoCodec: z.string(),
 });
@@ -43,6 +45,17 @@ export const TranscriptSchema = z.object({
   language: z.enum(["es", "en"]),
   model: z.string(),
   words: z.array(WordSchema),
+  /** Segments the worker discarded as Whisper hallucinations (e.g. "¡Suscríbete al canal!" over engine noise). */
+  dropped: z
+    .array(
+      z.object({
+        text: z.string(),
+        start: z.number(),
+        end: z.number(),
+        reason: z.enum(["known-phrase", "repeated"]),
+      }),
+    )
+    .default([]),
 });
 export type Transcript = z.infer<typeof TranscriptSchema>;
 
@@ -118,10 +131,14 @@ export const AudioPlanSchema = z.object({
   truePeakDb: z.number().default(-1.5),
   /** duck: music sits under a voice (reel-hablado). balance: music and ride audio at equal loudness (rodada-con-musica). */
   mix: z.enum(["duck", "balance"]).default("duck"),
+  /** Low-cut + FFT denoise on the clip audio. */
+  wind: z.enum(["off", "low", "high"]).default("low"),
+  /** balance mix only: music loudness relative to the ride audio, in dB. */
+  musicBalanceDb: z.number().default(0),
 });
 export type AudioPlan = z.infer<typeof AudioPlanSchema>;
 
-export const StageStatusSchema = z.enum(["pending", "running", "done", "approved", "failed"]);
+export const StageStatusSchema = z.enum(["pending", "running", "done", "approved", "failed", "skipped"]);
 export type StageStatus = z.infer<typeof StageStatusSchema>;
 
 export const StageStateSchema = z.object({
@@ -131,6 +148,8 @@ export const StageStateSchema = z.object({
   updatedAt: z.string().nullable(),
   error: z.string().nullable(),
   attempts: z.number().int().nonnegative(),
+  /** Why the stage did not apply to this project (status "skipped"). */
+  skipReason: z.string().nullable().default(null),
 });
 export type StageState = z.infer<typeof StageStateSchema>;
 
@@ -139,6 +158,10 @@ export const ProjectStateSchema = z.object({
   preset: z.string(),
   /** Spoken language of the footage; drives transcription and fillers. */
   language: z.enum(["es", "en"]).default("es"),
+  /** Wind-noise reduction on the clip audio. */
+  wind: z.enum(["off", "low", "high"]).default("low"),
+  /** Music over ride audio in dB (rodada-con-musica); null = brand default. */
+  musicBalanceDb: z.number().nullable().default(null),
   createdAt: z.string(),
   stages: z.record(z.string(), StageStateSchema),
   review: z
@@ -165,7 +188,7 @@ export const BrandSchema = z.object({
       technicalLut: z.string(),
     }),
   ),
-  music: z.object({ default: z.string().nullable(), gainDb: z.number() }),
+  music: z.object({ default: z.string().nullable(), gainDb: z.number(), balanceDb: z.number().default(0) }),
   loudness: z.object({ targetLufs: z.number(), truePeakDb: z.number() }),
 });
 export type Brand = z.infer<typeof BrandSchema>;

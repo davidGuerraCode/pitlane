@@ -28,7 +28,8 @@ cameras:
     technicalLut: luts/dji-action4-dlogm-to-rec709.cube
 music:
   default: null   # p. ej. music/lofi-ruta.mp3
-  gainDb: -18
+  gainDb: -18          # reel-hablado: música bajo la voz
+  balanceDb: 0         # rodada-con-musica: dB de la música sobre el audio de la moto (por proyecto: pitlane run --music-balance)
 loudness:
   targetLufs: -14
   truePeakDb: -1.5
@@ -82,9 +83,26 @@ export function slugify(title: string): string {
 export function initialState(title: string, preset: Preset, language: "es" | "en" = "es"): ProjectState {
   const stages: ProjectState["stages"] = {};
   for (const name of STAGE_NAMES) {
-    stages[name] = { status: "pending", inputHash: null, outputs: [], updatedAt: null, error: null, attempts: 0 };
+    stages[name] = {
+      status: "pending",
+      inputHash: null,
+      outputs: [],
+      updatedAt: null,
+      error: null,
+      attempts: 0,
+      skipReason: null,
+    };
   }
-  return { title, preset, language, createdAt: new Date().toISOString(), stages, review: null };
+  return {
+    title,
+    preset,
+    language,
+    wind: "low",
+    musicBalanceDb: null,
+    createdAt: new Date().toISOString(),
+    stages,
+    review: null,
+  };
 }
 
 export async function createProject(

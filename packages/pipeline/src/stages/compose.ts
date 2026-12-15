@@ -1,15 +1,15 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { access, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { renderOverlay } from "@pitlane/render";
 import { run } from "../exec.ts";
-import { sourceFile } from "../io.ts";
+import { readJsonIfExists, sourceFile } from "../io.ts";
 import { computeInputHash, type Stage, type StageContext } from "../runner.ts";
-import type { AudioPlan, Cuts, Grade, Media } from "../schemas.ts";
+import { type AudioPlan, type Cuts, CutsSchema, type Grade, GradeSchema, type Media } from "../schemas.ts";
 import { type HashPart, hashInputs, readState, writeState } from "../state.ts";
 import { audioFile, audioFilter, audioStage, loadAudio } from "./audio.ts";
 import { captionsFile, captionsStage, loadCaptions, outputDuration } from "./captions.ts";
-import { colorStage, gradeFile, loadGrade, lutFilter } from "./color.ts";
-import { cutSilencesStage, cutsFile, loadCuts } from "./cut-silences.ts";
+import { colorStage, gradeFile, lutFilter } from "./color.ts";
+import { cutSilencesStage, cutsFile } from "./cut-silences.ts";
 import { snapKeep } from "./cuts-plan.ts";
 import { ingestStage, loadMedia, mediaFile } from "./ingest.ts";
 import { transcribeStage } from "./transcribe.ts";
@@ -23,7 +23,8 @@ export interface GraphOptions {
   grade: Grade;
   audio: AudioPlan;
   quality: "preview" | "final";
-  overlay: string;
+  /** Transparent caption layer, or null when the project has no captions. */
+  overlay: string | null;
   music: string | null;
   out: string;
   /** Where the caller writes `filterScript`; passed to ffmpeg as `-/filter_complex`. */
@@ -51,10 +52,11 @@ export function buildGraph(o: GraphOptions): { args: string[]; filterScript: str
     "setsar=1",
   ].join(",");
   const post = o.quality === "preview" ? ",scale=540:960" : "";
-  const musicIndex = o.music ? 2 : null;
+  const musicIndex = o.music ? (o.overlay ? 2 : 1) : null;
   const filterScript = [
-    `[0:v]${video}[v0]`,
-    `[v0][1:v]overlay=format=auto:shortest=0${post},format=yuv420p[vout]`,
+    o.overlay
+      ? `[0:v]${video}[v0];\n[v0][1:v]overlay=format=auto:shortest=0${post},format=yuv420p[vout]`
+      : `[0:v]${video}${post},format=yuv420p[vout]`,
     `[0:a]asetnsamples=n=64:p=0,aselect='${aexpr}',asetpts=N/SR/TB[va]`,
     audioFilter(o.audio, musicIndex, Number(outDur.toFixed(6))),
   ].join(";\n");
@@ -89,8 +91,7 @@ export function buildGraph(o: GraphOptions): { args: string[]; filterScript: str
     "-y",
     "-i",
     o.media.source,
-    "-i",
-    o.overlay,
+    ...(o.overlay ? ["-i", o.overlay] : []),
     ...(o.music ? ["-stream_loop", "-1", "-i", o.music] : []),
     "-/filter_complex",
     o.scriptPath,
@@ -112,9 +113,28 @@ export function buildGraph(o: GraphOptions): { args: string[]; filterScript: str
   return { args, filterScript };
 }
 
+/** Decisions of skipped stages are absent: whole clip, no LUT, no captions. */
+async function loadCutsOrWhole(ctx: StageContext, media: Media): Promise<Cuts> {
+  const cuts = await readJsonIfExists(cutsFile(ctx), CutsSchema);
+  if (cuts) return cuts;
+  const whole = { start: 0, end: media.durationSec };
+  return { keep: [whole], removed: [], outputDurationSec: media.durationSec, untranscribed: [] };
+}
+
+async function loadGradeOrNone(ctx: StageContext, media: Media): Promise<Grade> {
+  const grade = await readJsonIfExists(gradeFile(ctx), GradeSchema);
+  return grade ?? { camera: media.camera, technicalLut: null, creativeLut: null };
+}
+
+const exists = (f: string) =>
+  access(f).then(
+    () => true,
+    () => false,
+  );
+
 /** Everything that changes the picture or sound of the reel. */
 async function composeInputs(ctx: StageContext): Promise<HashPart[]> {
-  const grade = await loadGrade(ctx);
+  const grade = await loadGradeOrNone(ctx, await loadMedia(ctx));
   const audio = await loadAudio(ctx);
   const font = ctx.brand.captionStyle.fontFile ? ctx.brand.resolve(ctx.brand.captionStyle.fontFile) : null;
   const files = [grade.technicalLut, grade.creativeLut, audio.music?.file ?? null, font].filter(
@@ -122,7 +142,14 @@ async function composeInputs(ctx: StageContext): Promise<HashPart[]> {
   );
   return [
     { file: await sourceFile(ctx.paths.raw) },
-    ...[mediaFile, cutsFile, gradeFile, captionsFile, audioFile].map((f) => ({ file: f(ctx) })),
+    { file: mediaFile(ctx) },
+    { file: audioFile(ctx) },
+    // Optional decisions: hash the file when present, a marker when the stage was skipped.
+    ...(await Promise.all(
+      [cutsFile, gradeFile, captionsFile].map(async (f) =>
+        (await exists(f(ctx))) ? { file: f(ctx) } : `absent:${basename(f(ctx))}`,
+      ),
+    )),
     ...files.map((file) => ({ file })),
     JSON.stringify(ctx.brand.captionStyle),
   ];
@@ -156,13 +183,15 @@ async function ensureOverlay(ctx: StageContext, durationSec: number, fps: number
 }
 
 async function compose(ctx: StageContext, quality: GraphOptions["quality"], out: string): Promise<void> {
-  const [media, cuts, grade, audio] = await Promise.all([
-    loadMedia(ctx),
-    loadCuts(ctx),
-    loadGrade(ctx),
+  const media = await loadMedia(ctx);
+  const [cuts, grade, audio] = await Promise.all([
+    loadCutsOrWhole(ctx, media),
+    loadGradeOrNone(ctx, media),
     loadAudio(ctx),
   ]);
-  const overlay = await ensureOverlay(ctx, outputDuration(cuts.keep, media.fps), media.fps);
+  const overlay = (await exists(captionsFile(ctx)))
+    ? await ensureOverlay(ctx, outputDuration(cuts.keep, media.fps), media.fps)
+    : null;
   const scriptPath = join(ctx.paths.work, `graph-${quality}.txt`);
   const g = buildGraph({
     media,
@@ -234,7 +263,8 @@ export const renderStage: Stage = {
     const out = join(ctx.paths.final, `${name}.mp4`);
     const thumb = join(ctx.paths.final, `${name}.jpg`);
     await compose(ctx, "final", out);
-    const [cuts, media] = await Promise.all([loadCuts(ctx), loadMedia(ctx)]);
+    const media = await loadMedia(ctx);
+    const cuts = await loadCutsOrWhole(ctx, media);
     await run(
       "ffmpeg",
       [

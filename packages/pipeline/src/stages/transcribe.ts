@@ -1,6 +1,7 @@
 import { join, resolve } from "node:path";
 import { run } from "../exec.ts";
 import { readJson, writeJson } from "../io.ts";
+import { presetSkip } from "../presets.ts";
 import type { Stage, StageContext } from "../runner.ts";
 import { TranscriptSchema } from "../schemas.ts";
 import { readState } from "../state.ts";
@@ -26,7 +27,8 @@ export function transcribeArgs(ctx: StageContext, audio: string, out: string, la
 
 export const transcribeStage: Stage = {
   name: "transcribe",
-  version: 1,
+  version: 2,
+  skip: (ctx) => presetSkip(ctx, "transcribe"),
   async inputs(ctx) {
     const media = await loadMedia(ctx);
     const { language } = await readState(ctx.projectDir);
@@ -57,7 +59,12 @@ export const transcribeStage: Stage = {
       },
     );
     // Re-validate what the worker wrote.
-    await writeJson(out, TranscriptSchema, await readJson(out, TranscriptSchema));
+    const transcript = await readJson(out, TranscriptSchema);
+    await writeJson(out, TranscriptSchema, transcript);
+    if (transcript.dropped.length > 0) {
+      const list = transcript.dropped.map((d) => `"${d.text}" ${d.start.toFixed(1)} s`).join(", ");
+      ctx.warn(`se descartaron ${transcript.dropped.length} frases que Whisper suele inventar: ${list}`);
+    }
     return [out];
   },
 };

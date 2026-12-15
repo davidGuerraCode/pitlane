@@ -40,15 +40,9 @@ describe("pitlane CLI end to end", () => {
     const t0 = Date.now();
     const first = pitlane(ws, "run", project);
     const runSec = (Date.now() - t0) / 1000;
-    expect(lines(first, "✓")).toEqual([
-      "ingest",
-      "transcribe",
-      "cut-silences",
-      "color",
-      "captions",
-      "audio",
-      "preview",
-    ]);
+    expect(lines(first, "✓")).toEqual(["ingest", "transcribe", "cut-silences", "captions", "audio", "preview"]);
+    // Fixture camera is unknown and the default brand has no creative LUT.
+    expect(lines(first, "↷")).toEqual(["color"]);
     console.log(`pitlane run on fixture: ${runSec.toFixed(1)} s`);
 
     expect(() => pitlane(ws, "render", project)).toThrow(/not approved/);

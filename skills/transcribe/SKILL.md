@@ -16,3 +16,5 @@ Re-run: `pitlane run <proyecto> --only transcribe` (add `--language en` for Engl
 **Then re-run:** `pitlane run <proyecto> --from cut-silences`.
 
 Model: `$PITLANE_WHISPER_MODEL` (default `mlx-community/whisper-large-v3-turbo`).
+
+**Hallucination filter:** the worker drops whole segments that are known Whisper inventions ("¡Suscríbete al canal!", "Gracias por ver", subtitle credits) or the same sentence 3+ times, lists them in `transcript.json → dropped`, and the stage warns. Whisper is as confident about these as about real speech, so the filter is by text. If the speaker really said one of them, move it back into `words` by hand; the audio itself is never cut because of this (cut-silences keeps untranscribed loud audio).

@@ -26,7 +26,9 @@ const USAGE = `pitlane — línea de producción de reels
   pitlane new "<título>" [--preset reel-hablado|rodada-con-musica] [--language es|en]
   pitlane import <proyecto> <archivo> [--link]
   pitlane run <proyecto> [--only <etapa>] [--from <etapa>] [--force] [--language es|en]
-    (--language se guarda en project.yaml para las siguientes ejecuciones)
+              [--wind off|low|high] [--music-balance <dB>]
+    (--language, --wind y --music-balance se guardan en project.yaml para las siguientes ejecuciones;
+     --music-balance: dB de la música sobre el audio de la moto, p. ej. 6; "brand" vuelve al valor del Brand Kit)
   pitlane status <proyecto>
   pitlane approve <proyecto>
   pitlane render <proyecto> [--force]
@@ -45,6 +47,8 @@ const { values, positionals } = parseArgs({
     from: { type: "string" },
     force: { type: "boolean" },
     language: { type: "string" },
+    wind: { type: "string" },
+    "music-balance": { type: "string" },
     help: { type: "boolean", short: "h" },
   },
 });
@@ -66,11 +70,29 @@ function parseLanguage(): "es" | "en" | undefined {
   return l;
 }
 
+function parseWind(): "off" | "low" | "high" | undefined {
+  const w = values.wind;
+  if (w === undefined) return undefined;
+  if (w !== "off" && w !== "low" && w !== "high") throw new Error(`--wind no válido: ${w} (usa off, low o high)`);
+  return w;
+}
+
+/** undefined = not given, null = back to the brand default. */
+function parseMusicBalance(): number | null | undefined {
+  const b = values["music-balance"];
+  if (b === undefined) return undefined;
+  if (b === "brand") return null;
+  const n = Number(b);
+  if (b.trim() === "" || !Number.isFinite(n) || Math.abs(n) > 24)
+    throw new Error(`--music-balance no válido: ${b} (dB entre -24 y 24, o "brand")`);
+  return n;
+}
+
 function printEvent(e: RunnerEvent): void {
   const secs = e.durationMs !== undefined ? `${(e.durationMs / 1000).toFixed(1)}s` : "";
   if (e.type === "start") process.stdout.write(`… ${e.stage}\n`);
   if (e.type === "done") console.log(`✓ ${e.stage.padEnd(13)} ${secs}`);
-  if (e.type === "skip") console.log(`↷ ${e.stage.padEnd(13)} (sin cambios)`);
+  if (e.type === "skip") console.log(`↷ ${e.stage.padEnd(13)} (${e.detail ?? "sin cambios"})`);
   if (e.type === "retry") console.log(`↻ ${e.stage}: reintento (${e.detail?.split("\n")[0]})`);
   if (e.type === "warn") console.log(`⚠ ${e.stage}: ${e.detail}`);
   if (e.type === "fail") console.log(`✗ ${e.stage}: ${e.detail}`);
@@ -122,7 +144,17 @@ async function main(): Promise<number> {
     case "run": {
       const dir = projectDir(args[0]);
       const language = parseLanguage();
-      if (language) await writeState(dir, { ...(await readState(dir)), language });
+      const wind = parseWind();
+      const musicBalanceDb = parseMusicBalance();
+      if (language || wind || musicBalanceDb !== undefined) {
+        const st = await readState(dir);
+        await writeState(dir, {
+          ...st,
+          language: language ?? st.language,
+          wind: wind ?? st.wind,
+          musicBalanceDb: musicBalanceDb === undefined ? st.musicBalanceDb : musicBalanceDb,
+        });
+      }
       const state = await runPipeline(dir, STAGES, {
         only: values.only,
         from: values.from,

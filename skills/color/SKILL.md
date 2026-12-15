@@ -14,3 +14,5 @@ Re-run: `pitlane run <proyecto> --only color`
 **Missing LUT error** names the exact path: the user must download the official Apple Log / DJI D-Log M LUTs into `brand-kit/luts/`.
 
 **Then re-run:** `pitlane run <proyecto> --from preview`.
+
+**When color is skipped or the log LUT is not applied:** the technical LUT only applies to ≥10-bit footage (`media.json → bitDepth`). An 8-bit file from a log camera is a graded export (e.g. from DJI Mimo or Photos) and gets a `⚠` warning instead. With no technical or creative LUT, the stage is `skipped` ("sin LUT que aplicar").

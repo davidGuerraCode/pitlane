@@ -57,12 +57,11 @@ describe("lutFilter escaping", () => {
 });
 
 describe("colorStage", () => {
-  it("writes null LUTs for an unknown camera without creative LUT", async () => {
+  it("skips color for an unknown camera without creative LUT", async () => {
     const { dir } = await fixtureProject();
     const state = await runPipeline(dir, [ingestStage, colorStage], { retries: 0 });
-    expect(state.stages.color?.error ?? null).toBeNull();
-    const grade = GradeSchema.parse(JSON.parse(await readFile(join(dir, "02_work", "grade.json"), "utf8")));
-    expect(grade).toEqual({ camera: "unknown", technicalLut: null, creativeLut: null });
+    expect(state.stages.color?.status).toBe("skipped");
+    expect(state.stages.color?.skipReason).toBe("sin LUT que aplicar");
   });
 
   it("uses the brand creative LUT and writes a 1080 px before/after image", async () => {
@@ -87,7 +86,7 @@ describe("colorStage", () => {
     await runPipeline(dir, [ingestStage], {});
     const mediaFile = join(dir, "02_work", "media.json");
     const media = JSON.parse(await readFile(mediaFile, "utf8")) as Media;
-    await writeFile(mediaFile, JSON.stringify({ ...media, camera: "dji-action4-dlogm" }));
+    await writeFile(mediaFile, JSON.stringify({ ...media, camera: "dji-action4-dlogm", bitDepth: 10 }));
     const state = await runPipeline(dir, [colorStage], { retries: 0 });
     expect(state.stages.color?.error).toBe(
       `color: LUT not found: ${join(root, "brand-kit", "luts", "dji-action4-dlogm-to-rec709.cube")}`,

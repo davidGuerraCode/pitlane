@@ -1,6 +1,6 @@
 import { appendFileSync } from "node:fs";
-import { access, appendFile } from "node:fs/promises";
-import { join } from "node:path";
+import { access, appendFile, rm } from "node:fs/promises";
+import { join, relative, resolve, sep } from "node:path";
 import { type LoadedBrand, loadBrand } from "./brand.ts";
 import type { ProjectState, StageState } from "./schemas.ts";
 import { type HashPart, hashInputs, readState, writeState } from "./state.ts";
@@ -22,6 +22,11 @@ export interface Stage {
   inputs(ctx: StageContext): Promise<HashPart[]>;
   /** Returns the output paths it wrote. */
   run(ctx: StageContext): Promise<string[]>;
+  /**
+   * A reason when the stage does not apply to this project (e.g. captions on a music-only ride). Checked before
+   * inputs(), which may depend on files a skipped upstream stage never wrote.
+   */
+  skip?(ctx: StageContext): Promise<string | null>;
 }
 
 export type RunnerEvent = {
@@ -47,6 +52,7 @@ const EMPTY: StageState = {
   updatedAt: null,
   error: null,
   attempts: 0,
+  skipReason: null,
 };
 
 export async function makeContext(
@@ -68,7 +74,15 @@ export async function makeContext(
 }
 
 export async function computeInputHash(stage: Stage, ctx: StageContext): Promise<string> {
+  const reason = (await stage.skip?.(ctx)) ?? null;
+  if (reason !== null) return hashInputs([stage.name, String(stage.version), "skipped", reason]);
   return hashInputs([stage.name, String(stage.version), ...(await stage.inputs(ctx))]);
+}
+
+/** Stage outputs come from hand-editable project.yaml: only delete inside the project, never source footage. */
+function isDeletable(paths: ProjectPaths, file: string): boolean {
+  const rel = relative(paths.root, resolve(file));
+  return rel !== "" && !rel.startsWith("..") && !rel.startsWith(`01_raw${sep}`) && rel !== "01_raw";
 }
 
 async function allExist(files: string[]): Promise<boolean> {
@@ -105,7 +119,9 @@ export async function runPipeline(projectDir: string, stages: Stage[], opts: Run
       emit({ stage: stage.name, type: "warn", detail });
     });
     let inputHash: string;
+    let skipReason: string | null;
     try {
+      skipReason = (await stage.skip?.(ctx)) ?? null;
       inputHash = await computeInputHash(stage, ctx);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -114,6 +130,22 @@ export async function runPipeline(projectDir: string, stages: Stage[], opts: Run
       return state;
     }
     const prev = state.stages[stage.name] ?? EMPTY;
+    if (skipReason !== null) {
+      if (prev.status !== "skipped" || prev.inputHash !== inputHash) {
+        // Outputs of an earlier run (e.g. before a preset change) must not reach later stages.
+        await Promise.all(prev.outputs.filter((f) => isDeletable(ctx.paths, f)).map((f) => rm(f, { force: true })));
+        state = await updateStage(projectDir, stage.name, {
+          status: "skipped",
+          inputHash,
+          outputs: [],
+          error: null,
+          attempts: 0,
+          skipReason,
+        });
+      }
+      emit({ stage: stage.name, type: "skip", detail: skipReason });
+      continue;
+    }
     const forced = opts.force || opts.only === stage.name || (fromIndex >= 0 && i >= fromIndex);
     const upToDate =
       (prev.status === "done" || prev.status === "approved") &&
@@ -133,7 +165,13 @@ export async function runPipeline(projectDir: string, stages: Stage[], opts: Run
       state = await updateStage(projectDir, stage.name, { status: "running", error: null, attempts });
       try {
         const outputs = await stage.run(ctx);
-        state = await updateStage(projectDir, stage.name, { status: "done", inputHash, outputs, attempts });
+        state = await updateStage(projectDir, stage.name, {
+          status: "done",
+          inputHash,
+          outputs,
+          attempts,
+          skipReason: null,
+        });
         emit({ stage: stage.name, type: "done", durationMs: Date.now() - started });
         break;
       } catch (e) {
