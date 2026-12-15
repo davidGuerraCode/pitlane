@@ -181,6 +181,19 @@ describe("agent turn", () => {
     expect(allowed.some((t) => t.startsWith("Write(") && t.includes("01_raw"))).toBe(false);
     // Pitlane re-runs after the turn; an agent-started run doubles the wait and can force unrelated stages.
     expect(allowed.some((t) => t.startsWith("Bash(pitlane run"))).toBe(false);
+    // Allow rules only add permissions: deny what must never happen, and do not inherit the user's own
+    // settings (e.g. a global Bash(*) allow) or MCP servers.
+    const denied = argv![argv!.indexOf("--disallowedTools") + 1]!.split(",");
+    expect(denied).toEqual(expect.arrayContaining(["Bash(pitlane run:*)", "WebFetch", "WebSearch"]));
+    expect(argv!.slice(argv!.indexOf("--permission-mode"), argv!.indexOf("--permission-mode") + 2)).toEqual([
+      "--permission-mode",
+      "default",
+    ]);
+    expect(argv!.slice(argv!.indexOf("--setting-sources"), argv!.indexOf("--setting-sources") + 2)).toEqual([
+      "--setting-sources",
+      "project",
+    ]);
+    expect(argv).toContain("--strict-mcp-config");
   });
 
   it("reports a turn that fails inside Pitlane as an error instead of crashing the server", async () => {

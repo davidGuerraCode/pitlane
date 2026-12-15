@@ -28,6 +28,9 @@ const NOT_INSTALLED = "No encuentro Claude Code (claude). Instálalo e inicia se
  * Everything the agent may do; in `-p` mode anything else is denied. Paths are relative to the workspace (cwd).
  * No blanket Edit/Write and no acceptEdits: the agent must not touch 01_raw, other projects or anything that runs.
  */
+/** Never, whatever other settings say: Pitlane re-runs after the turn, and nothing leaves the machine. */
+const DENIED_TOOLS = ["Bash(pitlane run:*)", "WebFetch", "WebSearch"].join(",");
+
 export function allowedTools(projectId: string): string {
   const p = `projects/${projectId}`;
   return [
@@ -147,6 +150,15 @@ export class Agents {
       "--verbose",
       "--allowedTools",
       allowedTools(projectId),
+      "--disallowedTools",
+      DENIED_TOOLS,
+      // Ask-by-default; in -p mode anything not allowed is refused. Ignore the user's own settings (their allow
+      // rules would widen this sandbox) and MCP servers; the workspace's project settings still apply.
+      "--permission-mode",
+      "default",
+      "--setting-sources",
+      "project",
+      "--strict-mcp-config",
       ...(agentSessionId ? ["--resume", agentSessionId] : []),
     ];
     const env = { ...process.env, PATH: `${await this.shim()}:${process.env.PATH ?? ""}` };
