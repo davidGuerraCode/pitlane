@@ -3,13 +3,15 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { applyCaptionText, applyEditsToKeep, saveEdits } from "../src/edits.ts";
 import { computeInputHash, makeContext } from "../src/runner.ts";
-import type { Caption, Edits } from "../src/schemas.ts";
+import type { Caption, Edits, Word } from "../src/schemas.ts";
 import { captionsStage } from "../src/stages/captions.ts";
 import { cutSilencesStage } from "../src/stages/cut-silences.ts";
+import { keptWords, remapWords } from "../src/stages/remap.ts";
 import { emptyProject } from "./helpers/fixture.ts";
 
 const edits = (e: Partial<Edits>): Edits => ({ removed: [], restored: [], captionText: [], ...e });
 const r = (start: number, end: number) => ({ start, end });
+const w = (text: string, start: number, end: number): Word => ({ text, start, end, probability: 1 });
 
 describe("applyEditsToKeep", () => {
   it("cuts a manually deleted span out of a kept range", () => {
@@ -35,20 +37,17 @@ describe("applyCaptionText", () => {
     highlight,
   });
 
-  it("replaces the text of the caption with that startMs and keeps its highlight", () => {
-    const out = applyCaptionText(
-      [cap(0, " Hola"), cap(300, " madrid", true)],
-      edits({
-        captionText: [
-          { startMs: 300, text: " Madrid" },
-          { startMs: 999, text: " nada" },
-        ],
-      }),
-    );
-    expect(out.map((c) => [c.text, c.highlight])).toEqual([
-      [" Hola", false],
-      [" Madrid", true],
-    ]);
+  it("keeps a caption fix on the same word after a later cut moves the captions", () => {
+    // Fix " madrid" at source 12.3 s, then cut a word at 5 s: every caption shifts earlier in the output.
+    const words = [w("Hola", 1, 1.3), w("ruta", 5, 5.4), w("madrid", 12.3, 12.8)];
+    const fix = edits({ captionText: [{ sourceMs: 12300, text: " Madrid" }] });
+    const render = (keep: { start: number; end: number }[]) => {
+      const kept = keptWords(words, keep);
+      const caps = remapWords(kept, keep).map((x, i) => cap(Math.round(x.start * 1000), ` ${x.text}`, i === 2));
+      return applyCaptionText(caps, kept, fix).map((c) => c.text);
+    };
+    expect(render([r(0, 20)])).toEqual([" Hola", " ruta", " Madrid"]);
+    expect(render([r(0, 4.9), r(5.5, 20)])).toEqual([" Hola", " Madrid"]);
   });
 });
 

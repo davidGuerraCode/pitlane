@@ -82,7 +82,16 @@ export class Agents {
   turn(projectId: string, message: string): Promise<ResultCard | null> {
     const existing = this.running.get(projectId);
     if (existing) return existing;
-    const p = this.runTurn(projectId, message).finally(() => this.running.delete(projectId));
+    const p = this.runTurn(projectId, message)
+      .catch((e: unknown) => {
+        // Never let a failed turn reject: routes fire turns without awaiting them.
+        this.emit(projectId, {
+          type: "error",
+          message: `El agente falló: ${e instanceof Error ? e.message : String(e)}`,
+        });
+        return null;
+      })
+      .finally(() => this.running.delete(projectId));
     this.running.set(projectId, p);
     return p;
   }

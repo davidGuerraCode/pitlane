@@ -183,6 +183,16 @@ describe("agent turn", () => {
     expect(allowed.some((t) => t.startsWith("Bash(pitlane run"))).toBe(false);
   });
 
+  it("reports a turn that fails inside Pitlane as an error instead of crashing the server", async () => {
+    // An unhandled rejection in a fire-and-forget turn kills `pitlane ui` mid-job (Node 24 default).
+    const s = await setup({});
+    await writeFile(join(s.project, "project.yaml"), "not: [valid");
+    const errors: string[] = [];
+    s.agents.on(s.id, (e) => e.type === "error" && errors.push(e.message));
+    await expect(s.agents.turn(s.id, "hola")).resolves.toBeNull();
+    expect(errors).toHaveLength(1);
+  });
+
   it("says how to fix it when Claude Code is not installed", async () => {
     const s = await setup({});
     const { agents } = (await import("../src/app.ts")).createApp({ workspace: s.workspace, claudeBin: "/nope/claude" });

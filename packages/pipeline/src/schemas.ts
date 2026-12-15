@@ -109,8 +109,8 @@ export const EditsSchema = z.object({
   removed: z.array(RangeSchema).default([]),
   /** Source-time spans to keep even if the automatic cut removed them. */
   restored: z.array(RangeSchema).default([]),
-  /** Caption text overrides keyed by the caption's output startMs. */
-  captionText: z.array(z.object({ startMs: z.number().int().nonnegative(), text: z.string() })).default([]),
+  /** Caption text overrides keyed by the source start (ms) of the caption's word: survives later cuts. */
+  captionText: z.array(z.object({ sourceMs: z.number().int().nonnegative(), text: z.string() })).default([]),
 });
 export type Edits = z.infer<typeof EditsSchema>;
 

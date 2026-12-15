@@ -24,6 +24,28 @@ describe("TranscriptEditor", () => {
     expect(screen.getByText("todos,").className).toMatch(/line-through/);
   });
 
+  it("keeps a cut whose save is still in flight when an older project refresh arrives", async () => {
+    // A refresh started before the PUT finished must not wipe the cut; the next cut would then overwrite it.
+    let finish = () => {};
+    const save = vi.fn((_e: Edits) => new Promise<void>((r) => (finish = r)));
+    const props = { words, cuts: null, captions: null, dropped: [], save };
+    const { rerender } = render(<TranscriptEditor {...props} edits={none} />);
+    const box = () => screen.getByRole("textbox", { name: "Transcripción" });
+    fireEvent.click(screen.getByText("a"));
+    fireEvent.keyDown(box(), { key: "Backspace" });
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    rerender(<TranscriptEditor {...props} edits={{ ...none }} />); // stale refresh, from before the PUT
+    expect(screen.getByText("a").className).toMatch(/line-through/);
+    finish();
+    fireEvent.click(screen.getByText("bienvenidos"));
+    fireEvent.keyDown(box(), { key: "Backspace" });
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(save.mock.calls.at(-1)![0].removed).toEqual([
+      { start: 0.4, end: 0.5 },
+      { start: 1.2, end: 1.8 },
+    ]);
+  });
+
   it("shows segments Whisper invented as discarded", () => {
     render(
       <TranscriptEditor

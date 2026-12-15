@@ -1,6 +1,6 @@
 import type { Captions, Edits, Transcript, Word } from "@pitlane/pipeline";
 import { useEffect, useRef, useState } from "react";
-import { rangeForSelection, toggleCut, type WordState, wordStates } from "../model/transcript.ts";
+import { captionSourceKeys, rangeForSelection, toggleCut, type WordState, wordStates } from "../model/transcript.ts";
 
 type Props = {
   words: Word[];
@@ -25,17 +25,25 @@ export function TranscriptEditor({ words, cuts, edits: saved, captions, dropped,
   const [anchor, setAnchor] = useState<number | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Local edits not yet confirmed by the server (debouncing or PUT in flight): project refreshes started
+  // before the PUT carry older edits and must not replace them.
+  const unsaved = useRef(0);
 
   useEffect(() => {
-    if (!timer.current) setEdits(saved);
+    if (unsaved.current === 0) setEdits(saved);
   }, [saved]);
 
   function change(next: Edits) {
     setEdits(next);
     if (timer.current) clearTimeout(timer.current);
+    else unsaved.current++;
     timer.current = setTimeout(() => {
       timer.current = null;
-      void save(next);
+      save(next)
+        .catch(() => {})
+        .finally(() => {
+          unsaved.current--;
+        });
     }, SAVE_DELAY_MS);
   }
 
@@ -76,9 +84,10 @@ export function TranscriptEditor({ words, cuts, edits: saved, captions, dropped,
     }
   }
 
-  function setCaptionText(startMs: number, text: string) {
-    const others = edits.captionText.filter((c) => c.startMs !== startMs);
-    change({ ...edits, captionText: [...others, { startMs, text }] });
+  const sourceKeys = captionSourceKeys(words, cuts);
+  function setCaptionText(sourceMs: number, text: string) {
+    const others = edits.captionText.filter((c) => c.sourceMs !== sourceMs);
+    change({ ...edits, captionText: [...others, { sourceMs, text }] });
   }
 
   return (
@@ -119,8 +128,10 @@ export function TranscriptEditor({ words, cuts, edits: saved, captions, dropped,
         <details className="collapse-arrow collapse bg-base-200">
           <summary className="collapse-title font-semibold">Texto de los subtítulos</summary>
           <div className="collapse-content grid gap-1">
-            {captions.captions.map((c) => {
-              const override = edits.captionText.find((t) => t.startMs === c.startMs);
+            {captions.captions.map((c, i) => {
+              const key = sourceKeys[i];
+              if (key === undefined) return null; // captions.json is from an older cut; the next run realigns it
+              const override = edits.captionText.find((t) => t.sourceMs === key);
               return (
                 <label key={c.startMs} className="flex items-center gap-2">
                   <span className="w-14 text-right font-mono text-xs opacity-60">{(c.startMs / 1000).toFixed(1)}s</span>
@@ -128,7 +139,7 @@ export function TranscriptEditor({ words, cuts, edits: saved, captions, dropped,
                     className="input input-sm w-full"
                     aria-label={`subtítulo ${(c.startMs / 1000).toFixed(1)} s`}
                     value={override?.text ?? c.text}
-                    onChange={(e) => setCaptionText(c.startMs, e.target.value)}
+                    onChange={(e) => setCaptionText(key, e.target.value)}
                   />
                 </label>
               );

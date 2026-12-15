@@ -2,7 +2,7 @@ import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { readJsonIfExists, writeJson } from "./io.ts";
 import type { StageContext } from "./runner.ts";
-import { type Caption, type Edits, EditsSchema, type Range } from "./schemas.ts";
+import { type Caption, type Edits, EditsSchema, type Range, type Word } from "./schemas.ts";
 import type { HashPart } from "./state.ts";
 import { projectPaths } from "./workspace.ts";
 
@@ -55,8 +55,17 @@ export function applyEditsToKeep(keep: Range[], edits: Edits): Range[] {
   return subtract(merge([...keep, ...edits.restored]), merge(edits.removed));
 }
 
-/** Replace caption text by output startMs; unknown startMs are ignored. */
-export function applyCaptionText(captions: Caption[], edits: Edits): Caption[] {
-  const text = new Map(edits.captionText.map((c) => [c.startMs, c.text]));
-  return captions.map((c) => (text.has(c.startMs) ? { ...c, text: text.get(c.startMs)! } : c));
+/** Source-time key of a word for caption text overrides (stable across cuts, unlike output time). */
+export const sourceKey = (w: Word) => Math.round(w.start * 1000);
+
+/**
+ * Replace caption text by the source start of its word. `kept[i]` is the source word of `captions[i]`
+ * (keptWords order); overrides for words that are cut are ignored and come back if the word does.
+ */
+export function applyCaptionText(captions: Caption[], kept: Word[], edits: Edits): Caption[] {
+  const text = new Map(edits.captionText.map((c) => [c.sourceMs, c.text]));
+  return captions.map((c, i) => {
+    const key = kept[i] ? sourceKey(kept[i]) : undefined;
+    return key !== undefined && text.has(key) ? { ...c, text: text.get(key)! } : c;
+  });
 }

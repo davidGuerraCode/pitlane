@@ -42,3 +42,14 @@ export function toggleCut(edits: Edits, range: Range, currentlyKept: boolean): E
   if (manual.length > 0) return { ...edits, removed: edits.removed.filter((r) => !overlaps(r, range)) };
   return { ...edits, restored: [...edits.restored, range] };
 }
+
+/**
+ * Source-time key (ms) of each caption in captions.json: captions are one per kept word, in order. Same rule as
+ * the pipeline's keptWords/sourceKey (duplicated: the pipeline package is not browser code).
+ */
+export function captionSourceKeys(words: Word[], cuts: Cuts | null): number[] {
+  const keep = cuts?.keep;
+  return words
+    .filter((w) => !keep || keep.some((k) => w.start >= k.start && w.end <= k.end))
+    .map((w) => Math.round(w.start * 1000));
+}

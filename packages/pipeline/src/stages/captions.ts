@@ -7,7 +7,7 @@ import { CaptionsSchema } from "../schemas.ts";
 import { cutsFile, loadCuts } from "./cut-silences.ts";
 import { snapKeep } from "./cuts-plan.ts";
 import { loadMedia, mediaFile } from "./ingest.ts";
-import { buildCaptions, remapWords } from "./remap.ts";
+import { buildCaptions, keptWords, remapWords } from "./remap.ts";
 import { loadTranscript, transcriptFile } from "./transcribe.ts";
 
 export const captionsFile = (ctx: StageContext) => join(ctx.paths.work, "captions.json");
@@ -31,14 +31,15 @@ export const captionsStage: Stage = {
     const transcript = await loadTranscript(ctx);
     const cuts = await loadCuts(ctx);
     const { fps } = await loadMedia(ctx);
-    const words = remapWords(transcript.words, cuts.keep, fps);
+    const kept = keptWords(transcript.words, cuts.keep);
+    const words = remapWords(kept, cuts.keep, fps);
     const captions = buildCaptions(
       words,
       ctx.brand.captionStyle,
       ctx.brand.brand.vocabulary,
       outputDuration(cuts.keep, fps),
     );
-    const edited = { ...captions, captions: applyCaptionText(captions.captions, await loadEdits(ctx)) };
+    const edited = { ...captions, captions: applyCaptionText(captions.captions, kept, await loadEdits(ctx)) };
     await writeJson(captionsFile(ctx), CaptionsSchema, edited);
     return [captionsFile(ctx)];
   },

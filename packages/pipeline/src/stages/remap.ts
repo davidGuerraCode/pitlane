@@ -1,6 +1,11 @@
 import type { CaptionStyle, Captions, Range, Word } from "../schemas.ts";
 import { normalizeWord } from "./cuts-plan.ts";
 
+/** Source words that survive the cut: fully inside one keep range (the ones remapWords keeps, in order). */
+export function keptWords(words: Word[], keep: Range[]): Word[] {
+  return words.filter((w) => keep.some((k) => w.start >= k.start && w.end <= k.end));
+}
+
 /**
  * Map words from source time to the cut (output) timeline. Words not fully inside one keep range are dropped.
  * With `fps`, range offsets follow the frame-snapped ranges compose actually renders (see snapKeep).
