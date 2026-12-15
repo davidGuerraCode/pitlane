@@ -24,8 +24,27 @@ export type AgentEvent =
 
 const CLI = resolve(import.meta.dirname, "../../cli/src/main.ts");
 const NOT_INSTALLED = "No encuentro Claude Code (claude). Instálalo e inicia sesión.";
-/** What the agent may do without asking: edit decision files and run the pipeline CLI. */
-const ALLOWED_TOOLS = "Read,Edit,Write,Glob,Grep,Bash(pitlane run:*),Bash(pitlane status:*)";
+/**
+ * Everything the agent may do; in `-p` mode anything else is denied. Paths are relative to the workspace (cwd).
+ * No blanket Edit/Write and no acceptEdits: the agent must not touch 01_raw, other projects or anything that runs.
+ */
+export function allowedTools(projectId: string): string {
+  const p = `projects/${projectId}`;
+  return [
+    `Read(${p}/**)`,
+    "Read(brand-kit/**)",
+    "Read(CLAUDE.md)",
+    "Read(.claude/skills/**)",
+    "Glob",
+    "Grep",
+    `Edit(${p}/02_work/edits.json)`,
+    `Write(${p}/02_work/edits.json)`,
+    "Edit(brand-kit/brand.yaml)",
+    "Edit(brand-kit/caption-styles/**)",
+    "Bash(pitlane run:*)",
+    "Bash(pitlane status:*)",
+  ].join(",");
+}
 
 type StreamLine = {
   type?: string;
@@ -93,13 +112,14 @@ export class Agents {
     return updated;
   }
 
-  /** `pitlane` on PATH for the agent, bound to this workspace. */
+  /** `pitlane` on PATH for the agent, bound to this workspace; read-only, outside the workspace the agent can edit. */
   private shim(): Promise<string> {
     this.shimDir ??= (async () => {
       const dir = await mkdtemp(join(tmpdir(), "pitlane-shim-"));
       const bin = join(dir, "pitlane");
       await writeFile(bin, `#!/bin/sh\nexec node "${CLI}" --workspace "${this.workspace}" "$@"\n`);
-      await chmod(bin, 0o755);
+      await chmod(bin, 0o555);
+      await chmod(dir, 0o555);
       return dir;
     })();
     return this.shimDir;
@@ -116,10 +136,8 @@ export class Agents {
       "--output-format",
       "stream-json",
       "--verbose",
-      "--permission-mode",
-      "acceptEdits",
       "--allowedTools",
-      ALLOWED_TOOLS,
+      allowedTools(projectId),
       ...(agentSessionId ? ["--resume", agentSessionId] : []),
     ];
     const env = { ...process.env, PATH: `${await this.shim()}:${process.env.PATH ?? ""}` };

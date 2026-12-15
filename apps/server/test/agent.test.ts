@@ -154,6 +154,19 @@ describe("agent turn", () => {
     expect(first!.slice(0, 2)).toEqual(["-p", `Proyecto: projects/${s.id}\nhola`]);
   });
 
+  it("lets the agent touch only this project's decisions and the Brand Kit", async () => {
+    // acceptEdits would let it rewrite any workspace file, including scripts that run later.
+    const s = await setup({});
+    await s.agents.turn(s.id, "hola");
+    const [argv] = await s.argv();
+    expect(argv).not.toContain("acceptEdits");
+    const allowed = argv![argv!.indexOf("--allowedTools") + 1]!.split(",");
+    expect(allowed).toContain(`Edit(projects/${s.id}/02_work/edits.json)`);
+    expect(allowed).toContain("Edit(brand-kit/caption-styles/**)");
+    expect(allowed.filter((t) => /^(Edit|Write|Read)$/.test(t))).toEqual([]);
+    expect(allowed.some((t) => t.startsWith("Write(") && t.includes("01_raw"))).toBe(false);
+  });
+
   it("says how to fix it when Claude Code is not installed", async () => {
     const s = await setup({});
     const { agents } = (await import("../src/app.ts")).createApp({ workspace: s.workspace, claudeBin: "/nope/claude" });
