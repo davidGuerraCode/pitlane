@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
-import { run, useProject } from "../api.ts";
+import { putEdits, run, useProject } from "../api.ts";
 import { StageRail } from "../components/StageRail.tsx";
+import { TranscriptEditor } from "../components/TranscriptEditor.tsx";
+
+const NO_EDITS = { removed: [], restored: [], captionText: [] };
 
 export function Project({ id }: { id: string }) {
   const live = useProject(id);
@@ -50,8 +53,17 @@ export function Project({ id }: { id: string }) {
         <section data-slot="work" className="min-w-0 overflow-auto">
           {ride ? (
             <p className="opacity-60">Línea de tiempo de la rodada</p>
+          ) : project.transcript ? (
+            <TranscriptEditor
+              words={project.transcript.words}
+              cuts={project.cuts}
+              edits={project.edits ?? NO_EDITS}
+              captions={project.captions}
+              dropped={project.transcript.dropped}
+              save={(e) => putEdits(id, e)}
+            />
           ) : (
-            <p className="opacity-60">Transcripción</p>
+            <p className="opacity-60">La transcripción aparece aquí cuando termine la etapa de transcripción.</p>
           )}
         </section>
         {brandOpen && <aside data-slot="brand" className="min-w-0 overflow-auto" />}
