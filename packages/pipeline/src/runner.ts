@@ -1,6 +1,6 @@
 import { appendFileSync } from "node:fs";
 import { access, appendFile, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { type LoadedBrand, loadBrand } from "./brand.ts";
 import type { ProjectState, StageState } from "./schemas.ts";
 import { type HashPart, hashInputs, readState, writeState } from "./state.ts";
@@ -79,6 +79,12 @@ export async function computeInputHash(stage: Stage, ctx: StageContext): Promise
   return hashInputs([stage.name, String(stage.version), ...(await stage.inputs(ctx))]);
 }
 
+/** Stage outputs come from hand-editable project.yaml: only delete inside the project, never source footage. */
+function isDeletable(paths: ProjectPaths, file: string): boolean {
+  const rel = relative(paths.root, resolve(file));
+  return rel !== "" && !rel.startsWith("..") && !rel.startsWith(`01_raw${sep}`) && rel !== "01_raw";
+}
+
 async function allExist(files: string[]): Promise<boolean> {
   try {
     await Promise.all(files.map((f) => access(f)));
@@ -127,7 +133,7 @@ export async function runPipeline(projectDir: string, stages: Stage[], opts: Run
     if (skipReason !== null) {
       if (prev.status !== "skipped" || prev.inputHash !== inputHash) {
         // Outputs of an earlier run (e.g. before a preset change) must not reach later stages.
-        await Promise.all(prev.outputs.map((f) => rm(f, { force: true })));
+        await Promise.all(prev.outputs.filter((f) => isDeletable(ctx.paths, f)).map((f) => rm(f, { force: true })));
         state = await updateStage(projectDir, stage.name, {
           status: "skipped",
           inputHash,

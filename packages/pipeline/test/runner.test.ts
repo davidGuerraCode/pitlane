@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runPipeline, type Stage, type StageContext } from "../src/runner.ts";
-import { readState } from "../src/state.ts";
+import { readState, writeState } from "../src/state.ts";
 import { createProject, initWorkspace } from "../src/workspace.ts";
 
 async function project() {
@@ -159,6 +159,32 @@ describe("runPipeline", () => {
     await runPipeline(dir, [x]);
     expect(runs).toBe(2);
     expect((await readState(dir)).stages.x!.status).toBe("done");
+  });
+
+  it("never deletes listed outputs outside the project or in 01_raw when skipping", async () => {
+    // project.yaml is hand-editable; a bad outputs entry must not delete footage or files elsewhere.
+    const dir = await project();
+    const outside = join(await mkdtemp(join(tmpdir(), "pitlane-out-")), "keep.txt");
+    const raw = join(dir, "01_raw", "clip.mov");
+    await writeFile(outside, "x");
+    await writeFile(raw, "x");
+    const st = await readState(dir);
+    st.stages.x = {
+      ...st.stages.ingest!,
+      status: "done",
+      outputs: [outside, raw, join(dir, "02_work", "..", "01_raw", "clip.mov")],
+    };
+    await writeState(dir, st);
+    const x: Stage = {
+      name: "x",
+      version: 1,
+      inputs: async () => [],
+      skip: async () => "no aplica",
+      run: async () => [],
+    };
+    await runPipeline(dir, [x]);
+    await expect(access(outside)).resolves.toBeUndefined();
+    await expect(access(raw)).resolves.toBeUndefined();
   });
 
   it("forwards stage warnings to the caller", async () => {
