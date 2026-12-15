@@ -6,10 +6,10 @@ import { projectPaths } from "./workspace.ts";
 /** project.yaml fields a user or the agent can change; stage state is never snapshotted. */
 const SETTINGS = ["preset", "language", "wind", "musicBalanceDb"] as const;
 /**
- * The only 02_work file a user or the agent edits. Stage outputs (transcript, cuts, captions…) are not
- * snapshotted: they are regenerated from these decisions, and rolling them back mid-run would delete fresh work.
+ * The 02_work files a user or the agent edits. Stage outputs (transcript, cuts, captions…) are not snapshotted:
+ * they are regenerated from these decisions, and rolling them back mid-run would delete fresh work.
  */
-const EDITABLE = ["edits.json"];
+const EDITABLE = ["edits.json", "highlights.json"];
 const SETTINGS_FILE = "_settings.json";
 /** Brand Kit files (relative to brand-kit/) captured by snapshots that ask for them, under BRAND_DIR. */
 const BRAND_DIR = "_brand";

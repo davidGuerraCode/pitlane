@@ -6,7 +6,17 @@ import { parse } from "yaml";
 
 const SKILLS = resolve(import.meta.dirname, "../../../skills");
 const COMMANDS = ["init", "new", "import", "run", "set", "status", "approve", "render", "open", "ui"];
-const EXPECTED = ["audio", "captions", "color", "cut-silences", "edits", "ingest", "render", "transcribe"];
+const EXPECTED = [
+  "audio",
+  "captions",
+  "color",
+  "cut-silences",
+  "edits",
+  "highlights",
+  "ingest",
+  "render",
+  "transcribe",
+];
 
 describe("agent skills", () => {
   it("has one SKILL.md per stage plus edits", () => {

@@ -1,0 +1,112 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { setup } from "./agent-setup.ts";
+
+const CANDIDATES = {
+  candidates: [
+    { id: "c1", start: 1, end: 4, score: 0.9, reasons: [] },
+    { id: "c2", start: 5, end: 8, score: 0.5, reasons: [] },
+  ],
+};
+const pick = (candidateId: string, start: number, end: number) => ({
+  candidateId,
+  start,
+  end,
+  hook: "¡Mira la curva!",
+  title: "Curva",
+});
+
+async function withCandidates(script: object = {}) {
+  const s = await setup(script);
+  await writeFile(join(s.project, "02_work", "candidates.json"), JSON.stringify(CANDIDATES));
+  const file = join(s.project, "02_work", "highlights.json");
+  const writes = (content: object | string) =>
+    s.setScript({
+      writes: [
+        {
+          path: `projects/${s.id}/02_work/highlights.json`,
+          content: typeof content === "string" ? content : JSON.stringify(content),
+        },
+      ],
+      text: "Elegí los momentos.",
+    });
+  return { ...s, file, writes };
+}
+
+describe("highlights task", () => {
+  it("saves Claude's picks without re-running the pipeline", async () => {
+    const s = await withCandidates();
+    await s.writes({ picks: [pick("c1", 1, 4)], approved: false });
+    const card = (await s.agents.task(s.id, "highlights"))!;
+    expect(card.run).toBe("none");
+    expect(card.changed).toEqual(["highlights.json"]);
+    expect(s.started).toEqual([]);
+    expect(JSON.parse(await readFile(s.file, "utf8")).picks[0].candidateId).toBe("c1");
+  });
+
+  it("rejects picks outside the candidates and keeps the previous file", async () => {
+    const s = await withCandidates();
+    const previous = JSON.stringify({ picks: [pick("c2", 5, 8)], approved: false });
+    await writeFile(s.file, previous);
+    await s.writes({ picks: [pick("c1", 1, 30)], approved: false });
+    const card = (await s.agents.task(s.id, "highlights"))!;
+    expect(card.run).toBe("failed");
+    expect(card.error).toMatch(/fuera de los candidatos/);
+    expect(await readFile(s.file, "utf8")).toBe(previous);
+  });
+
+  it("rejects more than five picks with the schema's reason", async () => {
+    const s = await withCandidates();
+    await s.writes({ picks: Array.from({ length: 6 }, () => pick("c1", 1, 4)), approved: false });
+    const card = (await s.agents.task(s.id, "highlights"))!;
+    expect(card.run).toBe("failed");
+    expect(card.error).toMatch(/5/);
+    await expect(readFile(s.file, "utf8")).rejects.toThrow();
+  });
+
+  it("lets Claude write only highlights.json, in a fresh session", async () => {
+    const s = await withCandidates({ sessionId: "chat-1" });
+    await s.agents.turn(s.id, "hola"); // the chat session must not be resumed or replaced by a task
+    await s.writes({ picks: [pick("c1", 1, 4)], approved: false });
+    await s.agents.task(s.id, "highlights");
+    const argv = (await s.argv()).at(-1)!;
+    const allowed = argv[argv.indexOf("--allowedTools") + 1]!.split(",");
+    const writable = allowed.filter((t) => /^(Edit|Write)\(/.test(t));
+    expect(writable.sort()).toEqual([
+      `Edit(projects/${s.id}/02_work/highlights.json)`,
+      `Write(projects/${s.id}/02_work/highlights.json)`,
+    ]);
+    expect(allowed.some((t) => t.startsWith("Bash("))).toBe(false);
+    expect(argv).not.toContain("--resume");
+    const state = await readFile(join(s.project, "project.yaml"), "utf8");
+    expect(state).toContain("agentSessionId: chat-1");
+  });
+});
+
+describe("highlights routes", () => {
+  it("picks the best three candidates without Claude", async () => {
+    const s = await withCandidates();
+    const res = await s.json(`/api/projects/${s.id}/highlights/fallback`, "POST", {});
+    expect(res.status).toBe(200);
+    const saved = JSON.parse(await readFile(s.file, "utf8"));
+    expect(saved.picks.map((p: { candidateId: string }) => p.candidateId)).toEqual(["c1", "c2"]);
+  });
+
+  it("asks to analyse the video first when there are no candidates", async () => {
+    const s = await setup({});
+    const res = await s.json(`/api/projects/${s.id}/highlights/pick`, "POST", {});
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toMatch(/analiza/);
+  });
+
+  it("refuses a user edit that moves a pick outside its candidate", async () => {
+    const s = await withCandidates();
+    const res = await s.json(`/api/projects/${s.id}/highlights`, "PUT", {
+      picks: [pick("c1", 1, 30)],
+      approved: true,
+    });
+    expect(res.status).toBe(400);
+    await expect(readFile(s.file, "utf8")).rejects.toThrow();
+  });
+});

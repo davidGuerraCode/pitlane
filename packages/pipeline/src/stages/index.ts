@@ -24,6 +24,7 @@ export const STAGES: Stage[] = [
 export const RENDER: Stage = renderStage;
 
 export { approve } from "./compose.ts";
+export { candidatesFile, signalsFile } from "./highlights.ts";
 export {
   audioStage,
   captionsStage,

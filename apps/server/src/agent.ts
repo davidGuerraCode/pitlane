@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { diff, readState, restore, snapshot, updateState } from "@pitlane/pipeline";
 import type { ProjectJobs } from "./jobs.ts";
+import { type TaskKind, taskSpec } from "./tasks.ts";
 
 export type ResultCard = {
   id: string;
@@ -24,22 +25,30 @@ export type AgentEvent =
 
 const CLI = resolve(import.meta.dirname, "../../cli/src/main.ts");
 const NOT_INSTALLED = "No encuentro Claude Code (claude). Instálalo e inicia sesión.";
-/**
- * Everything the agent may do; in `-p` mode anything else is denied. Paths are relative to the workspace (cwd).
- * No blanket Edit/Write and no acceptEdits: the agent must not touch 01_raw, other projects or anything that runs.
- */
 /** Never, whatever other settings say: Pitlane re-runs after the turn, and nothing leaves the machine. */
 const DENIED_TOOLS = ["Bash(pitlane run:*)", "WebFetch", "WebSearch"].join(",");
 
-export function allowedTools(projectId: string): string {
-  const p = `projects/${projectId}`;
+/** What every turn may read: this project, the Brand Kit and the workspace's agent context. */
+export function readTools(projectId: string): string[] {
   return [
-    `Read(${p}/**)`,
+    `Read(projects/${projectId}/**)`,
     "Read(brand-kit/**)",
     "Read(CLAUDE.md)",
     "Read(.claude/skills/**)",
     "Glob",
     "Grep",
+  ];
+}
+
+/**
+ * Everything the chat agent may do; in `-p` mode anything else is denied. Paths are relative to the workspace
+ * (cwd). No blanket Edit/Write and no acceptEdits: the agent must not touch 01_raw, other projects or anything
+ * that runs.
+ */
+export function allowedTools(projectId: string): string {
+  const p = `projects/${projectId}`;
+  return [
+    ...readTools(projectId),
     `Edit(${p}/02_work/edits.json)`,
     `Write(${p}/02_work/edits.json)`,
     "Edit(brand-kit/brand.yaml)",
@@ -56,6 +65,20 @@ type StreamLine = {
   session_id?: string;
   result?: string;
   message?: { content?: { type: string; text?: string; name?: string; input?: unknown }[] };
+};
+
+/** One Claude Code run: the chat (resumed session, re-run after) or a one-shot task with its own tools and check. */
+export type TurnSpec = {
+  prompt: string;
+  tools: string;
+  /** Continue the project's chat session and remember it. */
+  resume: boolean;
+  /** Snapshot the Brand Kit too (the chat agent may edit it). */
+  brandKit: boolean;
+  /** Re-run the pipeline when decisions changed. */
+  rerun: boolean;
+  /** After the turn, when files changed: a Spanish error makes the card fail and puts the files back. */
+  check?: (projectDir: string, changed: string[]) => Promise<string | null>;
 };
 
 /** Runs Claude Code turns for projects: snapshot → agent edits decisions → re-run → result card. */
@@ -84,10 +107,26 @@ export class Agents {
     this.jobs.events(projectId).on("event", (name: string, e: AgentEvent) => name === "agent" && fn(e));
   }
 
+  /** A chat message: may edit decisions and the Brand Kit; Pitlane re-runs what changed. */
   turn(projectId: string, message: string): Promise<ResultCard | null> {
+    return this.start(projectId, {
+      prompt: message,
+      tools: allowedTools(projectId),
+      resume: true,
+      brandKit: true,
+      rerun: true,
+    });
+  }
+
+  /** A one-shot job (e.g. pick highlights) that may write only its own file, checked before it is kept. */
+  task(projectId: string, kind: TaskKind): Promise<ResultCard | null> {
+    return this.start(projectId, taskSpec(kind, projectId));
+  }
+
+  private start(projectId: string, spec: TurnSpec): Promise<ResultCard | null> {
     const existing = this.running.get(projectId);
     if (existing) return existing;
-    const p = this.runTurn(projectId, message)
+    const p = this.runTurn(projectId, spec)
       .catch((e: unknown) => {
         // Never let a failed turn reject: routes fire turns without awaiting them.
         this.emit(projectId, {
@@ -139,19 +178,23 @@ export class Agents {
     return this.shimDir;
   }
 
-  private async runTurn(projectId: string, message: string): Promise<ResultCard | null> {
+  private async runTurn(projectId: string, spec: TurnSpec): Promise<ResultCard | null> {
     const dir = this.dir(projectId);
     await mkdir(join(dir, "02_work"), { recursive: true });
-    const snapshotId = await snapshot(dir, "agent", { brandKit: join(this.workspace, "brand-kit") });
-    const { agentSessionId } = await readState(dir);
+    const snapshotId = await snapshot(
+      dir,
+      "agent",
+      spec.brandKit ? { brandKit: join(this.workspace, "brand-kit") } : {},
+    );
+    const agentSessionId = spec.resume ? (await readState(dir)).agentSessionId : null;
     const args = [
       "-p",
-      `Proyecto: projects/${projectId}\n${message}`,
+      `Proyecto: projects/${projectId}\n${spec.prompt}`,
       "--output-format",
       "stream-json",
       "--verbose",
       "--allowedTools",
-      allowedTools(projectId),
+      spec.tools,
       "--disallowedTools",
       DENIED_TOOLS,
       // Ask-by-default; in -p mode anything not allowed is refused. Ignore the user's own settings (their allow
@@ -204,7 +247,7 @@ export class Agents {
       this.emit(projectId, { type: "error", message });
       return null;
     }
-    if (sessionId) await updateState(dir, (s) => ({ ...s, agentSessionId: sessionId }));
+    if (sessionId && spec.resume) await updateState(dir, (s) => ({ ...s, agentSessionId: sessionId }));
     if (exit.code !== 0 && !summary) {
       this.emit(projectId, {
         type: "error",
@@ -215,7 +258,12 @@ export class Agents {
     const changed = await diff(dir, snapshotId);
     let run: ResultCard["run"] = "none";
     let error: string | null = null;
-    if (changed.length > 0) {
+    const rejected = changed.length > 0 && spec.check ? await spec.check(dir, changed) : null;
+    if (rejected) {
+      await restore(dir, snapshotId);
+      run = "failed";
+      error = rejected;
+    } else if (changed.length > 0 && spec.rerun) {
       await this.jobs.enqueue(projectId, {});
       const failed = Object.values((await readState(dir)).stages).find((s) => s.status === "failed");
       run = failed ? "failed" : "ok";
