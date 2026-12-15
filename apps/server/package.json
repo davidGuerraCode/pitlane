@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/app.ts"
+    ".": "./src/app.ts",
+    "./main": "./src/main.ts",
+    "./guard": "./src/guard.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.12",

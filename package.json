@@ -13,7 +13,8 @@
     "format": "biome check --write .",
     "check": "pnpm lint && pnpm typecheck && pnpm test",
     "build:web": "pnpm --filter @pitlane/web build",
-    "dev:web": "pnpm --filter @pitlane/web dev"
+    "dev:web": "pnpm --filter @pitlane/web dev",
+    "ui": "node apps/cli/src/main.ts ui"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

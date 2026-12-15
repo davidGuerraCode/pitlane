@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -33,12 +33,14 @@ const USAGE = `pitlane — línea de producción de reels
   pitlane approve <proyecto>
   pitlane render <proyecto> [--force]
   pitlane open <proyecto>
+  pitlane ui [--no-open]        abre el espacio de trabajo en el navegador (http://127.0.0.1:4310)
 
 Workspace: --workspace <dir> | $PITLANE_WORKSPACE | ~/Pitlane
 Etapas: ${STAGES.map((s) => s.name).join(", ")}, render`;
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
+  allowNegative: true,
   options: {
     workspace: { type: "string" },
     preset: { type: "string" },
@@ -49,6 +51,7 @@ const { values, positionals } = parseArgs({
     language: { type: "string" },
     wind: { type: "string" },
     "music-balance": { type: "string" },
+    open: { type: "boolean", default: true },
     help: { type: "boolean", short: "h" },
   },
 });
@@ -115,6 +118,45 @@ function printStatus(state: ProjectState): void {
       ? `  revisión     v${r.version} ${r.approved ? "aprobada" : "pendiente de aprobar"} · ${r.file}`
       : "  revisión     sin preview",
   );
+}
+
+const WEB = resolve(import.meta.dirname, "../../web");
+
+/** Newest mtime under `dir` (recursive), 0 if missing. */
+function newest(dir: string): number {
+  if (!existsSync(dir)) return 0;
+  return readdirSync(dir, { withFileTypes: true, recursive: true })
+    .filter((e) => e.isFile())
+    .reduce((m, e) => Math.max(m, statSync(join(e.parentPath, e.name)).mtimeMs), 0);
+}
+
+async function ui(): Promise<number> {
+  const { startServer } = await import("@pitlane/server/main");
+  const { PORT } = await import("@pitlane/server/guard");
+  await initWorkspace(workspace);
+  const dist = join(WEB, "dist");
+  try {
+    await startServer(workspace, dist);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EADDRINUSE") {
+      console.error(`el puerto ${PORT} está ocupado (¿ya está abierto Pitlane?)`);
+      return 1;
+    }
+    throw e;
+  }
+  // Built after listening so a second `pitlane ui` fails fast on the port instead of rebuilding first.
+  if (newest(dist) < newest(join(WEB, "src"))) {
+    console.log("Compilando la interfaz…");
+    const b = spawnSync("pnpm", ["--filter", "@pitlane/web", "build"], {
+      cwd: resolve(WEB, "../.."),
+      stdio: "inherit",
+    });
+    if (b.status !== 0) throw new Error("no se pudo compilar la interfaz web");
+  }
+  const url = `http://127.0.0.1:${PORT}`;
+  console.log(`Pitlane en ${url}`);
+  if (values.open) execFileSync("open", [url]);
+  return new Promise<number>(() => {}); // serve until Ctrl+C
 }
 
 async function main(): Promise<number> {
@@ -184,6 +226,8 @@ async function main(): Promise<number> {
     case "open":
       execFileSync("open", [projectPaths(projectDir(args[0])).final]);
       return 0;
+    case "ui":
+      return ui();
     default:
       console.error(`comando desconocido: ${cmd}\n\n${USAGE}`);
       return 1;

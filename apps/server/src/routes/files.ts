@@ -14,6 +14,11 @@ const TYPES: Record<string, string> = {
   ".png": "image/png",
   ".wav": "audio/wav",
   ".mp3": "audio/mpeg",
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
 };
 
 /** Serve `file` with HTTP Range support (video seeking). */
@@ -86,6 +91,24 @@ export function waveformRoutes(workspace: string, exec: Exec) {
       await job;
     }
     return sendFile(png, undefined);
+  });
+  return app;
+}
+
+/** The built SPA: real files from `dist`, anything else gets index.html (client-side routes). */
+export function webRoutes(dist: string) {
+  const app = new Hono();
+  app.get("*", async (c) => {
+    const path = new URL(c.req.url).pathname;
+    if (path.startsWith("/api/") || path.startsWith("/files/")) return c.notFound();
+    const file = await safeJoin(dist, decodeURIComponent(path).replace(/^\/+/, ""));
+    const isFile = file
+      ? await stat(file).then(
+          (s) => s.isFile(),
+          () => false,
+        )
+      : false;
+    return sendFile(isFile && file ? file : join(dist, "index.html"), undefined);
   });
   return app;
 }

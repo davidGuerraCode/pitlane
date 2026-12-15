@@ -26,6 +26,9 @@ importers:
       '@pitlane/pipeline':
         specifier: workspace:*
         version: link:../../packages/pipeline
+      '@pitlane/server':
+        specifier: workspace:*
+        version: link:../server
     devDependencies:
       yaml:
         specifier: ^2.9.1

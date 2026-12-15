@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdtemp } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -38,5 +40,24 @@ describe("pitlane run options", () => {
     expect(r.status).not.toBe(0);
     expect(r.stderr + r.stdout).toMatch(/--music-balance no válido: loud/);
     expect((await readState(dir)).musicBalanceDb).toBeNull();
+  });
+});
+
+describe("pitlane ui", () => {
+  it("says Pitlane is probably already open when the port is taken, instead of a stack trace", async () => {
+    const ws = await mkdtemp(join(tmpdir(), "pitlane-cli-"));
+    const busy = createServer().listen(4310, "127.0.0.1");
+    await once(busy, "listening");
+    try {
+      const r = spawnSync("node", [MAIN, "ui", "--no-open"], {
+        encoding: "utf8",
+        env: { ...process.env, PITLANE_WORKSPACE: ws },
+        timeout: 20_000,
+      });
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain("el puerto 4310 está ocupado (¿ya está abierto Pitlane?)");
+    } finally {
+      busy.close();
+    }
   });
 });
