@@ -1,6 +1,7 @@
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   CandidatesSchema,
+  createClips,
   fallbackHighlights,
   HighlightsSchema,
   readJsonIfExists,
@@ -65,6 +66,15 @@ export function clipRoutes(workspace: string, agents: Agents) {
     if (invalid) return c.json({ error: invalid }, 400);
     await writeJson(highlightsFile(dir), HighlightsSchema, parsed.data);
     return c.json(parsed.data);
+  });
+
+  app.post("/:id/clips", async (c) => {
+    try {
+      const { created, existing } = await createClips(workspace, c.get("dir"));
+      return c.json({ created: created.map((d) => basename(d)), existing: existing.map((d) => basename(d)) }, 201);
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 409);
+    }
   });
 
   return app;

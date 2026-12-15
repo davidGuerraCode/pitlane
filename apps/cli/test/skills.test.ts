@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 const SKILLS = resolve(import.meta.dirname, "../../../skills");
-const COMMANDS = ["init", "new", "import", "run", "set", "status", "approve", "render", "open", "ui"];
+const COMMANDS = ["init", "new", "import", "run", "set", "status", "approve", "render", "clips", "open", "ui"];
 const EXPECTED = [
   "audio",
   "captions",

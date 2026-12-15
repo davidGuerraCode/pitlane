@@ -6,6 +6,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   approve,
+  createClips,
   createProject,
   importRaw,
   initWorkspace,
@@ -34,6 +35,7 @@ const USAGE = `pitlane — línea de producción de reels
   pitlane status <proyecto>
   pitlane approve <proyecto>
   pitlane render <proyecto> [--force]
+  pitlane clips <proyecto>       crea un proyecto por cada momento aprobado (videos largos)
   pitlane open <proyecto>
   pitlane ui [--no-open]        abre el espacio de trabajo en el navegador (http://127.0.0.1:4310)
 
@@ -243,6 +245,12 @@ async function main(): Promise<number> {
       const state = await runPipeline(dir, [RENDER], { force: values.force, retries: 0, onEvent: printEvent });
       if (!failed(state)) console.log(`\nListo en ${projectPaths(dir).final}`);
       return failed(state) ? 1 : 0;
+    }
+    case "clips": {
+      const { created, existing } = await createClips(workspace, projectDir(args[0]));
+      for (const d of created) console.log(`✓ ${d}`);
+      for (const d of existing) console.log(`↷ ${d} (ya existía)`);
+      return 0;
     }
     case "open":
       execFileSync("open", [projectPaths(projectDir(args[0])).final]);

@@ -110,3 +110,28 @@ describe("highlights routes", () => {
     await expect(readFile(s.file, "utf8")).rejects.toThrow();
   });
 });
+
+describe("clips route", () => {
+  it("creates the clip projects from approved picks and lists them under the parent", async () => {
+    const s = await withCandidates();
+    await writeFile(s.file, JSON.stringify({ picks: [pick("c1", 1, 4), pick("c2", 5, 8)], approved: true }));
+    const res = await s.json(`/api/projects/${s.id}/clips`, "POST", {});
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ created: [`${s.id}-clip-1`, `${s.id}-clip-2`], existing: [] });
+    const list = (await (await s.req("/api/projects")).json()) as { id: string; clip: { parentId: string } | null }[];
+    expect(
+      list
+        .filter((p) => p.clip?.parentId === s.id)
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual([`${s.id}-clip-1`, `${s.id}-clip-2`]);
+  });
+
+  it("explains that the picks need approval first", async () => {
+    const s = await withCandidates();
+    await writeFile(s.file, JSON.stringify({ picks: [pick("c1", 1, 4)], approved: false }));
+    const res = await s.json(`/api/projects/${s.id}/clips`, "POST", {});
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toMatch(/aprueba los momentos/);
+  });
+});

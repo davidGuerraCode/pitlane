@@ -31,7 +31,7 @@ export function projectRoutes(workspace: string, stages: Stage[]) {
       const dir = await projectDirOf(workspace, id);
       if (!dir) continue;
       const st = await readState(dir);
-      list.push({ id, title: st.title, preset: st.preset, createdAt: st.createdAt });
+      list.push({ id, title: st.title, preset: st.preset, createdAt: st.createdAt, clip: st.clip });
     }
     return c.json(list);
   });

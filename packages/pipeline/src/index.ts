@@ -1,4 +1,5 @@
 export * from "./brand.ts";
+export * from "./clips.ts";
 export * from "./edits.ts";
 export * from "./exec.ts";
 export * from "./highlights/picks.ts";
