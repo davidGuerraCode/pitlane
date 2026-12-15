@@ -1,6 +1,6 @@
 # Pitlane
 
-Local-first reel production pipeline. Spec: `docs/PRD.md`. Current phase plan: `docs/superpowers/plans/2026-12-09-fase-0-pipeline-cli.md`.
+Local-first reel production pipeline. Spec: `docs/PRD.md`. Current phase plan: `docs/superpowers/plans/2026-12-14-fase-1-workspace-ui-agent.md` (Fase 0: `2026-12-09-fase-0-pipeline-cli.md`).
 
 ## Layout
 
