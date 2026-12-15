@@ -45,6 +45,17 @@ export const TranscriptSchema = z.object({
   language: z.enum(["es", "en"]),
   model: z.string(),
   words: z.array(WordSchema),
+  /** Segments the worker discarded as Whisper hallucinations (e.g. "¡Suscríbete al canal!" over engine noise). */
+  dropped: z
+    .array(
+      z.object({
+        text: z.string(),
+        start: z.number(),
+        end: z.number(),
+        reason: z.enum(["known-phrase", "repeated"]),
+      }),
+    )
+    .default([]),
 });
 export type Transcript = z.infer<typeof TranscriptSchema>;
 
