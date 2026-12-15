@@ -6,10 +6,10 @@ import { parse } from "yaml";
 
 const SKILLS = resolve(import.meta.dirname, "../../../skills");
 const COMMANDS = ["init", "new", "import", "run", "status", "approve", "render", "open"];
-const EXPECTED = ["audio", "captions", "color", "cut-silences", "ingest", "render", "transcribe"];
+const EXPECTED = ["audio", "captions", "color", "cut-silences", "edits", "ingest", "render", "transcribe"];
 
 describe("agent skills", () => {
-  it("has one SKILL.md per Fase 0 stage", () => {
+  it("has one SKILL.md per stage plus edits", () => {
     expect(readdirSync(SKILLS).sort()).toEqual(EXPECTED);
   });
 

@@ -14,3 +14,5 @@ Re-run: `pitlane run <proyecto> --only captions`
 To find "second 12": match `startMs` ≈ 12000 on the output timeline.
 
 **Then re-run:** `pitlane run <proyecto> --from preview` — a hand edit is overwritten if captions itself re-runs, so prefer fixing `transcript.json` for spelling.
+
+**Fixing caption text:** use `02_work/edits.json → captionText` (see the `edits` skill), never `captions.json`: it is regenerated on every run.

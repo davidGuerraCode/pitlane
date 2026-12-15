@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { applyEditsToKeep, editsInput, loadEdits } from "../edits.ts";
 import { run } from "../exec.ts";
 import { readJson, writeJson } from "../io.ts";
 import { presetSkip } from "../presets.ts";
@@ -14,10 +15,15 @@ export const loadCuts = (ctx: StageContext) => readJson(cutsFile(ctx), CutsSchem
 
 export const cutSilencesStage: Stage = {
   name: "cut-silences",
-  version: 1,
+  version: 2,
   skip: (ctx) => presetSkip(ctx, "cut-silences"),
   async inputs(ctx) {
-    return [{ file: mediaFile(ctx) }, { file: transcriptFile(ctx) }, ctx.brand.brand.fillers.join("|")];
+    return [
+      { file: mediaFile(ctx) },
+      { file: transcriptFile(ctx) },
+      ctx.brand.brand.fillers.join("|"),
+      await editsInput(ctx),
+    ];
   },
   async run(ctx) {
     const media = await loadMedia(ctx);
@@ -32,12 +38,23 @@ export const cutSilencesStage: Stage = {
       },
     );
     const loud = parseAutoEditorV1(JSON.parse(await readFile(loudFile, "utf8")));
-    const cuts = planCuts({
+    const auto = planCuts({
       words: transcript.words,
       loud,
       durationSec: media.durationSec,
       fillers: ctx.brand.brand.fillers,
     });
+    const edits = await loadEdits(ctx);
+    const keep = applyEditsToKeep(auto.keep, edits);
+    const cuts = {
+      ...auto,
+      keep,
+      removed: [
+        ...auto.removed.filter((r) => !edits.restored.some((x) => x.start < r.range.end && x.end > r.range.start)),
+        ...edits.removed.map((range) => ({ range, reason: "manual" as const })),
+      ].sort((a, b) => a.range.start - b.range.start),
+      outputDurationSec: keep.reduce((s, k) => s + (k.end - k.start), 0),
+    };
     if (cuts.untranscribed.length > 0) {
       const total = cuts.untranscribed.reduce((t, r) => t + (r.end - r.start), 0);
       const where = cuts.untranscribed.map((r) => `${r.start.toFixed(1)}–${r.end.toFixed(1)} s`).join(", ");

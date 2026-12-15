@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { applyCaptionText, editsInput, loadEdits } from "../edits.ts";
 import { readJson, writeJson } from "../io.ts";
 import { presetSkip } from "../presets.ts";
 import type { Stage, StageContext } from "../runner.ts";
@@ -14,7 +15,7 @@ export const loadCaptions = (ctx: StageContext) => readJson(captionsFile(ctx), C
 
 export const captionsStage: Stage = {
   name: "captions",
-  version: 1,
+  version: 2,
   skip: (ctx) => presetSkip(ctx, "captions"),
   async inputs(ctx) {
     return [
@@ -23,6 +24,7 @@ export const captionsStage: Stage = {
       { file: mediaFile(ctx) },
       JSON.stringify(ctx.brand.captionStyle),
       ctx.brand.brand.vocabulary.join("|"),
+      await editsInput(ctx),
     ];
   },
   async run(ctx) {
@@ -36,7 +38,8 @@ export const captionsStage: Stage = {
       ctx.brand.brand.vocabulary,
       outputDuration(cuts.keep, fps),
     );
-    await writeJson(captionsFile(ctx), CaptionsSchema, captions);
+    const edited = { ...captions, captions: applyCaptionText(captions.captions, await loadEdits(ctx)) };
+    await writeJson(captionsFile(ctx), CaptionsSchema, edited);
     return [captionsFile(ctx)];
   },
 };
