@@ -1,6 +1,7 @@
 import { access, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { renderOverlay } from "@pitlane/render";
+import { footageKeep, loadEdits } from "../edits.ts";
 import { run } from "../exec.ts";
 import { snapshot } from "../history.ts";
 import { readJsonIfExists, sourceFile } from "../io.ts";
@@ -10,7 +11,7 @@ import { type HashPart, hashInputs, readState, updateState } from "../state.ts";
 import { audioFile, audioFilter, audioStage, loadAudio } from "./audio.ts";
 import { captionsFile, captionsStage, loadCaptions, outputDuration } from "./captions.ts";
 import { colorStage, gradeFile, lutFilter } from "./color.ts";
-import { cutSilencesStage, cutsFile } from "./cut-silences.ts";
+import { clipInput, cutSilencesStage, cutsFile } from "./cut-silences.ts";
 import { snapKeep } from "./cuts-plan.ts";
 import { ingestStage, loadMedia, mediaFile } from "./ingest.ts";
 import { transcribeStage } from "./transcribe.ts";
@@ -118,8 +119,9 @@ export function buildGraph(o: GraphOptions): { args: string[]; filterScript: str
 async function loadCutsOrWhole(ctx: StageContext, media: Media): Promise<Cuts> {
   const cuts = await readJsonIfExists(cutsFile(ctx), CutsSchema);
   if (cuts) return cuts;
-  const whole = { start: 0, end: media.durationSec };
-  return { keep: [whole], removed: [], outputDurationSec: media.durationSec, untranscribed: [] };
+  const { clip } = await readState(ctx.projectDir);
+  const keep = footageKeep([{ start: 0, end: media.durationSec }], clip, await loadEdits(ctx));
+  return { keep, removed: [], outputDurationSec: keep.reduce((s, k) => s + (k.end - k.start), 0), untranscribed: [] };
 }
 
 async function loadGradeOrNone(ctx: StageContext, media: Media): Promise<Grade> {
@@ -135,6 +137,7 @@ const exists = (f: string) =>
 
 /** Everything that changes the picture or sound of the reel. */
 async function composeInputs(ctx: StageContext): Promise<HashPart[]> {
+  const { storyRanges } = await loadEdits(ctx);
   const grade = await loadGradeOrNone(ctx, await loadMedia(ctx));
   const audio = await loadAudio(ctx);
   const font = ctx.brand.captionStyle.fontFile ? ctx.brand.resolve(ctx.brand.captionStyle.fontFile) : null;
@@ -153,6 +156,9 @@ async function composeInputs(ctx: StageContext): Promise<HashPart[]> {
     )),
     ...files.map((file) => ({ file })),
     JSON.stringify(ctx.brand.captionStyle),
+    // Without cuts.json the footage is the clip's ranges and the applied story (added only when set).
+    ...clipInput((await readState(ctx.projectDir)).clip),
+    ...(storyRanges ? [JSON.stringify(storyRanges)] : []),
   ];
 }
 

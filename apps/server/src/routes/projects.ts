@@ -1,6 +1,17 @@
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { createProject, importRaw, projectStatus, readState, type Stage } from "@pitlane/pipeline";
+import {
+  type Cuts,
+  createProject,
+  type Edits,
+  footageKeep,
+  importRaw,
+  type Media,
+  NO_EDITS,
+  projectStatus,
+  readState,
+  type Stage,
+} from "@pitlane/pipeline";
 import { Hono } from "hono";
 import { z } from "zod";
 import { projectDirOf } from "../projects.ts";
@@ -51,9 +62,18 @@ export function projectRoutes(workspace: string, stages: Stage[]) {
         DECISIONS.map(async (d) => [d, await readOptionalJson(join(dir, "02_work", `${d}.json`))] as const),
       ),
     );
+    const state = await readState(dir);
+    const media = decisions.media as Media | null;
+    // What the preview plays: the cut timeline, or for skipped cuts (rides) the clip's ranges and applied story.
+    const keep =
+      (decisions.cuts as Cuts | null)?.keep ??
+      (media
+        ? footageKeep([{ start: 0, end: media.durationSec }], state.clip, (decisions.edits as Edits | null) ?? NO_EDITS)
+        : null);
     return c.json({
       id: c.req.param("id"),
-      state: await readState(dir),
+      state,
+      keep,
       status: await projectStatus(dir, stages),
       ...decisions,
     });

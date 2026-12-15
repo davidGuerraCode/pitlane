@@ -8,6 +8,7 @@ import type {
   Grade,
   Media,
   ProjectState,
+  Range,
   RunnerEvent,
   StageView,
   Transcript,
@@ -26,6 +27,8 @@ export type ProjectView = {
   grade: Grade | null;
   audio: AudioPlan | null;
   edits: Edits | null;
+  /** What the preview plays (cut timeline, or a clip's ranges / applied story when cuts are skipped). */
+  keep: Range[] | null;
 };
 export type ResultCard = {
   id: string;

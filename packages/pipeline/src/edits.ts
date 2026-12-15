@@ -2,17 +2,23 @@ import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { readJsonIfExists, writeJson } from "./io.ts";
 import type { StageContext } from "./runner.ts";
-import { type Caption, type Edits, EditsSchema, type Range, type Word } from "./schemas.ts";
+import { type Caption, type ClipInfo, type Edits, EditsSchema, type Range, type Word } from "./schemas.ts";
 import type { HashPart } from "./state.ts";
 import { projectPaths } from "./workspace.ts";
 
-const EMPTY: Edits = { removed: [], restored: [], captionText: [], reframe: { offsetX: 0 }, storyRanges: null };
+export const NO_EDITS: Edits = {
+  removed: [],
+  restored: [],
+  captionText: [],
+  reframe: { offsetX: 0 },
+  storyRanges: null,
+};
 
 export const editsFile = (ctx: StageContext) => join(ctx.paths.work, "edits.json");
 
 /** Manual decisions by the user or the agent; empty when none were made. */
 export async function loadEdits(ctx: StageContext): Promise<Edits> {
-  return (await readJsonIfExists(editsFile(ctx), EditsSchema)) ?? EMPTY;
+  return (await readJsonIfExists(editsFile(ctx), EditsSchema)) ?? NO_EDITS;
 }
 
 export async function saveEdits(projectDir: string, edits: Edits): Promise<void> {
@@ -53,6 +59,25 @@ function subtract(ranges: Range[], cut: Range[]): Range[] {
 /** Automatic keep ranges + restored spans − removed spans (a manual cut wins). Sorted, merged. */
 export function applyEditsToKeep(keep: Range[], edits: Edits): Range[] {
   return subtract(merge([...keep, ...edits.restored]), merge(edits.removed));
+}
+
+/** The parts of sorted `keep` that lie inside sorted `ranges`. */
+export function restrictTo(keep: Range[], ranges: Range[]): Range[] {
+  const out: Range[] = [];
+  for (const k of keep) {
+    for (const r of ranges) {
+      const start = Math.max(k.start, r.start);
+      const end = Math.min(k.end, r.end);
+      if (end > start) out.push({ start, end });
+    }
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/** What a project plays out of `keep`: a clip only its own ranges, and an applied story only its beats. */
+export function footageKeep(keep: Range[], clip: ClipInfo | null, edits: Edits): Range[] {
+  const inClip = clip ? restrictTo(keep, clip.ranges) : keep;
+  return edits.storyRanges ? restrictTo(inClip, edits.storyRanges) : inClip;
 }
 
 /** Source-time key of a word for caption text overrides (stable across cuts, unlike output time). */
