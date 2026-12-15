@@ -71,7 +71,7 @@ export function Project({ id }: { id: string }) {
         className={`grid min-h-0 flex-1 gap-4 p-4 ${brandOpen ? "grid-cols-[320px_minmax(0,1fr)_300px]" : "grid-cols-[320px_minmax(0,1fr)]"}`}
       >
         <section data-slot="preview" className="min-w-0 space-y-4 overflow-auto">
-          <PreviewPane id={id} project={project} />
+          <PreviewPane id={id} project={project} onChanged={live.refresh} />
           {project.media && (
             <LutCompare
               compareUrl={`${fileUrl(id, project.media.proxy).replace(/[^/]+$/, "grade-compare.jpg")}?v=${project.state.stages.color?.inputHash ?? ""}`}
