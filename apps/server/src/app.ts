@@ -6,6 +6,7 @@ import { ProjectJobs } from "./jobs.ts";
 import { agentRoutes } from "./routes/agent.ts";
 import { brandRoutes } from "./routes/brand.ts";
 import { clipRoutes } from "./routes/clips.ts";
+import { copyRoutes } from "./routes/copy.ts";
 import { type Exec, fileRoutes, waveformRoutes, webRoutes } from "./routes/files.ts";
 import { ideaRoutes } from "./routes/idea.ts";
 import { projectRoutes } from "./routes/projects.ts";
@@ -35,6 +36,7 @@ export function createApp(opts: AppOptions) {
   app.route("/api/projects", agentRoutes(opts.workspace, agents));
   app.route("/api/projects", clipRoutes(opts.workspace, agents));
   app.route("/api/projects", ideaRoutes(opts.workspace, agents));
+  app.route("/api/projects", copyRoutes(opts.workspace, agents));
   app.route("/api/projects", storyRoutes(opts.workspace, agents, jobs));
   app.route(
     "/api/projects",

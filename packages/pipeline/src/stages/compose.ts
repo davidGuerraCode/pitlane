@@ -1,6 +1,7 @@
 import { access, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { renderOverlay } from "@pitlane/render";
+import { writeFinalTexts } from "../copy.ts";
 import { footageKeep, loadEdits } from "../edits.ts";
 import { run } from "../exec.ts";
 import { snapshot } from "../history.ts";
@@ -312,6 +313,6 @@ export const renderStage: Stage = {
         log: ctx.log,
       },
     );
-    return [out, thumb];
+    return [out, thumb, ...(await writeFinalTexts(ctx.projectDir))];
   },
 };

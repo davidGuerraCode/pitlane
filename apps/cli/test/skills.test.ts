@@ -23,6 +23,7 @@ const EXPECTED = [
   "audio",
   "captions",
   "color",
+  "copy",
   "cut-silences",
   "edits",
   "highlights",

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
   CandidatesSchema,
+  CopySchema,
   footageOf,
   HighlightsSchema,
   MediaSchema,
@@ -10,11 +11,12 @@ import {
   StorySchema,
   validateHighlights,
   validateStory,
+  writeFinalTexts,
 } from "@pitlane/pipeline";
 import type { z } from "zod";
 import { readTools, type TurnSpec } from "./agent.ts";
 
-export type TaskKind = "highlights" | "idea-script" | "idea-shotlist" | "story";
+export type TaskKind = "highlights" | "idea-script" | "idea-shotlist" | "story" | "copy";
 
 /** The first schema problem, in a line the card can show. */
 export function schemaError(error: z.ZodError): string {
@@ -64,6 +66,11 @@ async function checkStory(projectDir: string): Promise<string | null> {
   return validateStory(story.data, await footage(projectDir));
 }
 
+async function checkCopy(projectDir: string): Promise<string | null> {
+  const copy = await parseWritten(join(projectDir, "02_work", "copy.json"), CopySchema);
+  return "error" in copy ? copy.error : null;
+}
+
 const seconds = (ranges: { start: number; end: number }[]) => ranges.map((r) => `${r.start}–${r.end} s`).join(", ");
 
 /** A task that writes one markdown file and needs no check. */
@@ -80,6 +87,20 @@ function writeTask(projectId: string, file: string, prompt: string): TurnSpec {
 export async function taskSpec(kind: TaskKind, projectId: string, workspace: string): Promise<TurnSpec> {
   const dir = join(workspace, "projects", projectId);
   switch (kind) {
+    case "copy": {
+      const { clip } = await readState(dir);
+      const parentRead = clip ? [`Read(projects/${clip.parentId}/**)`] : [];
+      return {
+        prompt:
+          "Escribe el copy para Instagram Reels, TikTok y YouTube Shorts en 02_work/copy.json siguiendo la skill copy. No ejecutes nada: Pitlane valida y muestra el resultado.",
+        tools: [...readTools(projectId), ...parentRead, ...writeOnly(projectId, "02_work/copy.json")].join(","),
+        resume: false,
+        brandKit: false,
+        rerun: false,
+        check: checkCopy,
+        after: writeFinalTexts,
+      };
+    }
     case "story": {
       const { clip } = await readState(dir);
       const parentRead = clip ? [`Read(projects/${clip.parentId}/02_work/**)`] : [];
@@ -90,6 +111,7 @@ export async function taskSpec(kind: TaskKind, projectId: string, workspace: str
         brandKit: false,
         rerun: false,
         check: checkStory,
+        after: writeFinalTexts,
       };
     }
     case "idea-script":

@@ -9,7 +9,7 @@ const SETTINGS = ["preset", "language", "wind", "musicBalanceDb"] as const;
  * The 02_work files a user or the agent edits. Stage outputs (transcript, cuts, captions…) are not snapshotted:
  * they are regenerated from these decisions, and rolling them back mid-run would delete fresh work.
  */
-const EDITABLE = ["edits.json", "highlights.json", "story.json"];
+const EDITABLE = ["edits.json", "highlights.json", "story.json", "copy.json"];
 /** 00_idea files (brief, script, shot list) the user and the agent write, kept under IDEA_DIR. */
 const IDEA = ["brief.md", "guion.md", "shotlist.md"];
 const IDEA_DIR = "_idea";

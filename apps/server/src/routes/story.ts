@@ -10,6 +10,7 @@ import {
   snapshot,
   storyFile,
   validateStory,
+  writeFinalTexts,
   writeJson,
 } from "@pitlane/pipeline";
 import { Hono } from "hono";
@@ -59,6 +60,7 @@ export function storyRoutes(workspace: string, agents: Agents, jobs: ProjectJobs
     const invalid = validateStory(parsed.data, f);
     if (invalid) return c.json({ error: invalid }, 400);
     await writeJson(storyFile(dir), StorySchema, parsed.data);
+    await writeFinalTexts(dir);
     return c.json(parsed.data);
   });
 

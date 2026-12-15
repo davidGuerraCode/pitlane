@@ -79,6 +79,8 @@ export type TurnSpec = {
   rerun: boolean;
   /** After the turn, when files changed: a Spanish error makes the card fail and puts the files back. */
   check?: (projectDir: string, changed: string[]) => Promise<string | null>;
+  /** After accepted changes (e.g. refresh the text next to the final video). */
+  after?: (projectDir: string) => Promise<unknown>;
 };
 
 /** Runs Claude Code turns for projects: snapshot → agent edits decisions → re-run → result card. */
@@ -271,7 +273,10 @@ export class Agents {
       await restore(dir, snapshotId);
       run = "failed";
       error = rejected;
-    } else if (changed.length > 0 && spec.rerun) {
+    } else if (changed.length > 0 && spec.after) {
+      await spec.after(dir);
+    }
+    if (!rejected && changed.length > 0 && spec.rerun) {
       await this.jobs.enqueue(projectId, {});
       const failed = Object.values((await readState(dir)).stages).find((s) => s.status === "failed");
       run = failed ? "failed" : "ok";

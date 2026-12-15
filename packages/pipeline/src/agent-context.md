@@ -16,6 +16,7 @@ Eres el agente de edición de Pitlane. Cada mensaje empieza con `Proyecto: proje
 - Encuadre vertical: `02_work/edits.json` → `reframe.offsetX` (skill `reframe`).
 - Idea, guion y lista de tomas: `00_idea/brief.md`, `guion.md`, `shotlist.md` (skill `idea`).
 - Historia del video (cualquier proyecto): `02_work/story.json` (skill `story`).
+- Texto para publicar (Instagram, TikTok, YouTube Shorts): `02_work/copy.json` (skill `copy`).
 - Momentos para clips (videos largos): `02_work/highlights.json`, elegidos entre `02_work/candidates.json` (skill `highlights`).
 - Viento y balance de música: `pitlane set <carpeta> --wind <nivel>` / `--music-balance <dB>` (solo el proyecto del mensaje).
 - No ejecutes `pitlane run`: al terminar tu turno Pitlane re-procesa solo las etapas afectadas y le muestra al usuario el resultado con los botones Aprobar / Deshacer.
