@@ -2,10 +2,11 @@ import { access, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { renderOverlay } from "@pitlane/render";
 import { run } from "../exec.ts";
+import { snapshot } from "../history.ts";
 import { readJsonIfExists, sourceFile } from "../io.ts";
 import { computeInputHash, type Stage, type StageContext } from "../runner.ts";
 import { type AudioPlan, type Cuts, CutsSchema, type Grade, GradeSchema, type Media } from "../schemas.ts";
-import { type HashPart, hashInputs, readState, writeState } from "../state.ts";
+import { type HashPart, hashInputs, readState, updateState } from "../state.ts";
 import { audioFile, audioFilter, audioStage, loadAudio } from "./audio.ts";
 import { captionsFile, captionsStage, loadCaptions, outputDuration } from "./captions.ts";
 import { colorStage, gradeFile, lutFilter } from "./color.ts";
@@ -218,19 +219,22 @@ export const previewStage: Stage = {
     const out = join(ctx.paths.review, `v${version}.mp4`);
     await compose(ctx, "preview", out);
     const inputHash = await computeInputHash(previewStage, ctx);
-    const fresh = await readState(ctx.projectDir);
-    await writeState(ctx.projectDir, { ...fresh, review: { version, file: out, inputHash, approved: false } });
+    const snap = await snapshot(ctx.projectDir, `v${version}`);
+    await updateState(ctx.projectDir, (fresh) => ({
+      ...fresh,
+      review: { version, file: out, inputHash, approved: false, snapshot: snap },
+    }));
     return [out];
   },
 };
 
 export async function approve(projectDir: string): Promise<void> {
-  const state = await readState(projectDir);
-  if (!state.review) throw new Error("approve: no preview to approve");
-  state.review.approved = true;
-  const preview = state.stages.preview;
-  if (preview) state.stages.preview = { ...preview, status: "approved", updatedAt: new Date().toISOString() };
-  await writeState(projectDir, state);
+  await updateState(projectDir, (state) => {
+    if (!state.review) throw new Error("approve: no preview to approve");
+    state.review.approved = true;
+    const preview = state.stages.preview;
+    if (preview) state.stages.preview = { ...preview, status: "approved", updatedAt: new Date().toISOString() };
+  });
 }
 
 const UPSTREAM: Stage[] = [ingestStage, transcribeStage, cutSilencesStage, colorStage, captionsStage, audioStage];

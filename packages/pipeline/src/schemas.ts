@@ -76,7 +76,7 @@ export const CutsSchema = z.object({
       }
     }
   }),
-  removed: z.array(z.object({ range: RangeSchema, reason: z.enum(["silence", "filler", "retake"]) })),
+  removed: z.array(z.object({ range: RangeSchema, reason: z.enum(["silence", "filler", "retake", "manual"]) })),
   outputDurationSec: z.number().nonnegative(),
   /** Loud stretches with no transcribed words that were kept as a safeguard (Whisper may have missed speech). */
   untranscribed: z.array(RangeSchema).default([]),
@@ -102,6 +102,17 @@ export const CaptionStyleSchema = z.object({
   combineWithinMs: z.number().nonnegative(),
 });
 export type CaptionStyle = z.infer<typeof CaptionStyleSchema>;
+
+/** Manual decisions (UI or agent) layered on top of the automatic stages; survive re-runs. */
+export const EditsSchema = z.object({
+  /** Source-time spans to cut. */
+  removed: z.array(RangeSchema).default([]),
+  /** Source-time spans to keep even if the automatic cut removed them. */
+  restored: z.array(RangeSchema).default([]),
+  /** Caption text overrides keyed by the source start (ms) of the caption's word: survives later cuts. */
+  captionText: z.array(z.object({ sourceMs: z.number().int().nonnegative(), text: z.string() })).default([]),
+});
+export type Edits = z.infer<typeof EditsSchema>;
 
 export const CaptionSchema = z.object({
   text: z.string(),
@@ -170,8 +181,12 @@ export const ProjectStateSchema = z.object({
       file: z.string(),
       inputHash: z.string(),
       approved: z.boolean(),
+      /** Decision snapshot this preview was made from ("volver a vN"). */
+      snapshot: z.string().nullable().default(null),
     })
     .nullable(),
+  /** Claude Code session of the project's agent chat, resumed on the next turn. */
+  agentSessionId: z.string().nullable().default(null),
 });
 export type ProjectState = z.infer<typeof ProjectStateSchema>;
 

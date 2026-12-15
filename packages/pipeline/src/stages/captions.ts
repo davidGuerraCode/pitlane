@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { applyCaptionText, editsInput, loadEdits } from "../edits.ts";
 import { readJson, writeJson } from "../io.ts";
 import { presetSkip } from "../presets.ts";
 import type { Stage, StageContext } from "../runner.ts";
@@ -6,7 +7,7 @@ import { CaptionsSchema } from "../schemas.ts";
 import { cutsFile, loadCuts } from "./cut-silences.ts";
 import { snapKeep } from "./cuts-plan.ts";
 import { loadMedia, mediaFile } from "./ingest.ts";
-import { buildCaptions, remapWords } from "./remap.ts";
+import { buildCaptions, keptWords, remapWords } from "./remap.ts";
 import { loadTranscript, transcriptFile } from "./transcribe.ts";
 
 export const captionsFile = (ctx: StageContext) => join(ctx.paths.work, "captions.json");
@@ -14,7 +15,7 @@ export const loadCaptions = (ctx: StageContext) => readJson(captionsFile(ctx), C
 
 export const captionsStage: Stage = {
   name: "captions",
-  version: 1,
+  version: 2,
   skip: (ctx) => presetSkip(ctx, "captions"),
   async inputs(ctx) {
     return [
@@ -23,20 +24,23 @@ export const captionsStage: Stage = {
       { file: mediaFile(ctx) },
       JSON.stringify(ctx.brand.captionStyle),
       ctx.brand.brand.vocabulary.join("|"),
+      await editsInput(ctx),
     ];
   },
   async run(ctx) {
     const transcript = await loadTranscript(ctx);
     const cuts = await loadCuts(ctx);
     const { fps } = await loadMedia(ctx);
-    const words = remapWords(transcript.words, cuts.keep, fps);
+    const kept = keptWords(transcript.words, cuts.keep);
+    const words = remapWords(kept, cuts.keep, fps);
     const captions = buildCaptions(
       words,
       ctx.brand.captionStyle,
       ctx.brand.brand.vocabulary,
       outputDuration(cuts.keep, fps),
     );
-    await writeJson(captionsFile(ctx), CaptionsSchema, captions);
+    const edited = { ...captions, captions: applyCaptionText(captions.captions, kept, await loadEdits(ctx)) };
+    await writeJson(captionsFile(ctx), CaptionsSchema, edited);
     return [captionsFile(ctx)];
   },
 };

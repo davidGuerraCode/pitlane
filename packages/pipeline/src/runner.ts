@@ -3,7 +3,7 @@ import { access, appendFile, rm } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { type LoadedBrand, loadBrand } from "./brand.ts";
 import type { ProjectState, StageState } from "./schemas.ts";
-import { type HashPart, hashInputs, readState, writeState } from "./state.ts";
+import { type HashPart, hashInputs, readState, updateState } from "./state.ts";
 import { type ProjectPaths, projectPaths } from "./workspace.ts";
 
 export interface StageContext {
@@ -75,7 +75,8 @@ export async function makeContext(
 
 export async function computeInputHash(stage: Stage, ctx: StageContext): Promise<string> {
   const reason = (await stage.skip?.(ctx)) ?? null;
-  if (reason !== null) return hashInputs([stage.name, String(stage.version), "skipped", reason]);
+  // A skip depends only on its reason, not on how the stage would run: a version bump must not re-skip it.
+  if (reason !== null) return hashInputs([stage.name, "skipped", reason]);
   return hashInputs([stage.name, String(stage.version), ...(await stage.inputs(ctx))]);
 }
 
@@ -96,10 +97,9 @@ async function allExist(files: string[]): Promise<boolean> {
 
 async function updateStage(projectDir: string, name: string, patch: Partial<StageState>): Promise<ProjectState> {
   // Re-read so writes a stage made to state (e.g. preview's review entry) are kept.
-  const state = await readState(projectDir);
-  state.stages[name] = { ...EMPTY, ...state.stages[name], ...patch, updatedAt: new Date().toISOString() };
-  await writeState(projectDir, state);
-  return state;
+  return updateState(projectDir, (state) => {
+    state.stages[name] = { ...EMPTY, ...state.stages[name], ...patch, updatedAt: new Date().toISOString() };
+  });
 }
 
 export async function runPipeline(projectDir: string, stages: Stage[], opts: RunOptions = {}): Promise<ProjectState> {

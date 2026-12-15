@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -17,7 +17,7 @@ import {
   readState,
   runPipeline,
   STAGES,
-  writeState,
+  updateState,
 } from "@pitlane/pipeline";
 
 const USAGE = `pitlane — línea de producción de reels
@@ -29,16 +29,29 @@ const USAGE = `pitlane — línea de producción de reels
               [--wind off|low|high] [--music-balance <dB>]
     (--language, --wind y --music-balance se guardan en project.yaml para las siguientes ejecuciones;
      --music-balance: dB de la música sobre el audio de la moto, p. ej. 6; "brand" vuelve al valor del Brand Kit)
+  pitlane set <proyecto> [--language es|en] [--wind off|low|high] [--music-balance <dB>|brand]
+    (guarda ajustes sin ejecutar etapas)
   pitlane status <proyecto>
   pitlane approve <proyecto>
   pitlane render <proyecto> [--force]
   pitlane open <proyecto>
+  pitlane ui [--no-open]        abre el espacio de trabajo en el navegador (http://127.0.0.1:4310)
 
 Workspace: --workspace <dir> | $PITLANE_WORKSPACE | ~/Pitlane
 Etapas: ${STAGES.map((s) => s.name).join(", ")}, render`;
 
+/** `--music-balance -4` → `--music-balance=-4`: parseArgs refuses a value that starts with a dash. */
+const argv = process.argv.slice(2).reduce<string[]>((out, a) => {
+  const prev = out.at(-1);
+  if (prev === "--music-balance" && /^-\d/.test(a)) out[out.length - 1] = `${prev}=${a}`;
+  else out.push(a);
+  return out;
+}, []);
+
 const { values, positionals } = parseArgs({
+  args: argv,
   allowPositionals: true,
+  allowNegative: true,
   options: {
     workspace: { type: "string" },
     preset: { type: "string" },
@@ -49,6 +62,7 @@ const { values, positionals } = parseArgs({
     language: { type: "string" },
     wind: { type: "string" },
     "music-balance": { type: "string" },
+    open: { type: "boolean", default: true },
     help: { type: "boolean", short: "h" },
   },
 });
@@ -57,9 +71,13 @@ const workspace = resolve(values.workspace ?? process.env.PITLANE_WORKSPACE ?? j
 
 function projectDir(arg: string | undefined): string {
   if (!arg) throw new Error("falta <proyecto>");
-  const candidates = isAbsolute(arg) ? [arg] : [join(workspace, "projects", arg), resolve(arg)];
+  const candidates = isAbsolute(arg) ? [arg] : [join(workspace, "projects", arg), join(workspace, arg), resolve(arg)];
   const found = candidates.find((c) => existsSync(join(c, "project.yaml")));
   if (!found) throw new Error(`proyecto no encontrado: ${arg} (buscado en ${join(workspace, "projects")})`);
+  // Set by the server for an agent turn: the agent may only act on the project it was opened for.
+  const pinned = process.env.PITLANE_PROJECT;
+  if (pinned && realpathSync(found) !== realpathSync(join(workspace, "projects", pinned)))
+    throw new Error(`este agente solo puede usar el proyecto ${pinned}`);
   return found;
 }
 
@@ -117,6 +135,59 @@ function printStatus(state: ProjectState): void {
   );
 }
 
+/** Persist --language / --wind / --music-balance in project.yaml (for this and later runs). */
+async function saveSettings(dir: string): Promise<void> {
+  const language = parseLanguage();
+  const wind = parseWind();
+  const musicBalanceDb = parseMusicBalance();
+  if (!language && !wind && musicBalanceDb === undefined) return;
+  await updateState(dir, (st) => ({
+    ...st,
+    language: language ?? st.language,
+    wind: wind ?? st.wind,
+    musicBalanceDb: musicBalanceDb === undefined ? st.musicBalanceDb : musicBalanceDb,
+  }));
+}
+
+const WEB = resolve(import.meta.dirname, "../../web");
+
+/** Newest mtime under `dir` (recursive), 0 if missing. */
+function newest(dir: string): number {
+  if (!existsSync(dir)) return 0;
+  return readdirSync(dir, { withFileTypes: true, recursive: true })
+    .filter((e) => e.isFile())
+    .reduce((m, e) => Math.max(m, statSync(join(e.parentPath, e.name)).mtimeMs), 0);
+}
+
+async function ui(): Promise<number> {
+  const { startServer } = await import("@pitlane/server/main");
+  const { PORT } = await import("@pitlane/server/guard");
+  await initWorkspace(workspace);
+  const dist = join(WEB, "dist");
+  try {
+    await startServer(workspace, dist);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EADDRINUSE") {
+      console.error(`el puerto ${PORT} está ocupado (¿ya está abierto Pitlane?)`);
+      return 1;
+    }
+    throw e;
+  }
+  // Built after listening so a second `pitlane ui` fails fast on the port instead of rebuilding first.
+  if (newest(dist) < newest(join(WEB, "src"))) {
+    console.log("Compilando la interfaz…");
+    const b = spawnSync("pnpm", ["--filter", "@pitlane/web", "build"], {
+      cwd: resolve(WEB, "../.."),
+      stdio: "inherit",
+    });
+    if (b.status !== 0) throw new Error("no se pudo compilar la interfaz web");
+  }
+  const url = `http://127.0.0.1:${PORT}`;
+  console.log(`Pitlane en ${url}`);
+  if (values.open) execFileSync("open", [url]);
+  return new Promise<number>(() => {}); // serve until Ctrl+C
+}
+
 async function main(): Promise<number> {
   const [cmd, ...args] = positionals;
   if (!cmd || values.help) {
@@ -141,20 +212,12 @@ async function main(): Promise<number> {
       console.log(await importRaw(projectDir(args[0]), args[1], values.link ? "link" : "copy"));
       return 0;
     }
+    case "set":
+      await saveSettings(projectDir(args[0]));
+      return 0;
     case "run": {
       const dir = projectDir(args[0]);
-      const language = parseLanguage();
-      const wind = parseWind();
-      const musicBalanceDb = parseMusicBalance();
-      if (language || wind || musicBalanceDb !== undefined) {
-        const st = await readState(dir);
-        await writeState(dir, {
-          ...st,
-          language: language ?? st.language,
-          wind: wind ?? st.wind,
-          musicBalanceDb: musicBalanceDb === undefined ? st.musicBalanceDb : musicBalanceDb,
-        });
-      }
+      await saveSettings(dir);
       const state = await runPipeline(dir, STAGES, {
         only: values.only,
         from: values.from,
@@ -184,6 +247,8 @@ async function main(): Promise<number> {
     case "open":
       execFileSync("open", [projectPaths(projectDir(args[0])).final]);
       return 0;
+    case "ui":
+      return ui();
     default:
       console.error(`comando desconocido: ${cmd}\n\n${USAGE}`);
       return 1;

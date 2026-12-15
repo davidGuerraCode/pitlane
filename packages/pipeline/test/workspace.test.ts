@@ -90,3 +90,15 @@ describe("projectPaths", () => {
     expect(p.work).toBe("/ws/projects/2026-12-09-x/02_work");
   });
 });
+
+describe("initWorkspace agent context", () => {
+  it("gives Claude Code the workspace rules and the Pitlane skills, without clobbering user edits", async () => {
+    const root = await mkdtemp(join(tmpdir(), "pitlane-ws-agent-"));
+    await initWorkspace(root);
+    expect(await readFile(join(root, "CLAUDE.md"), "utf8")).toMatch(/02_work\/edits\.json/);
+    await expect(access(join(root, ".claude", "skills", "edits", "SKILL.md"))).resolves.toBeUndefined();
+    await writeFile(join(root, "CLAUDE.md"), "mis reglas");
+    await initWorkspace(root);
+    expect(await readFile(join(root, "CLAUDE.md"), "utf8")).toBe("mis reglas");
+  });
+});

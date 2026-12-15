@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { readFile, rename, stat, writeFile } from "node:fs/promises";
+import { open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { parse, stringify } from "yaml";
 import { type ProjectState, ProjectStateSchema } from "./schemas.ts";
 import { projectPaths } from "./workspace.ts";
@@ -13,9 +14,53 @@ export async function readState(projectDir: string): Promise<ProjectState> {
   return parsed.data;
 }
 
+let tmpSeq = 0;
+const STALE_LOCK_MS = 30_000;
+
+/** Run `fn` holding project.yaml's lock file (works across processes: server, CLI, agent's `pitlane set`). */
+async function withStateLock<T>(projectDir: string, fn: () => Promise<T>): Promise<T> {
+  const lock = `${projectPaths(projectDir).stateFile}.lock`;
+  for (;;) {
+    try {
+      await (await open(lock, "wx")).close();
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      const age = await stat(lock).then(
+        (s) => Date.now() - s.mtimeMs,
+        () => 0,
+      );
+      if (age > STALE_LOCK_MS)
+        await rm(lock, { force: true }); // holder crashed
+      else await sleep(5 + Math.random() * 10);
+    }
+  }
+  try {
+    return await fn();
+  } finally {
+    await rm(lock, { force: true });
+  }
+}
+
+/**
+ * Read-modify-write project.yaml atomically with respect to every other writer. `mutate` edits the fresh state in
+ * place or returns a replacement. Use this instead of readState + writeState.
+ */
+export async function updateState(
+  projectDir: string,
+  mutate: (s: ProjectState) => ProjectState | undefined,
+): Promise<ProjectState> {
+  return withStateLock(projectDir, async () => {
+    const current = await readState(projectDir);
+    const next = mutate(current) ?? current;
+    await writeState(projectDir, next);
+    return next;
+  });
+}
+
 export async function writeState(projectDir: string, state: ProjectState): Promise<void> {
   const file = projectPaths(projectDir).stateFile;
-  const tmp = `${file}.${process.pid}.tmp`;
+  const tmp = `${file}.${process.pid}.${++tmpSeq}.tmp`;
   await writeFile(tmp, stringify(ProjectStateSchema.parse(state)));
   await rename(tmp, file);
 }

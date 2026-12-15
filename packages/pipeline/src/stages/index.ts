@@ -20,3 +20,13 @@ export const STAGES: Stage[] = [
 export const RENDER: Stage = renderStage;
 
 export { approve } from "./compose.ts";
+export {
+  audioStage,
+  captionsStage,
+  colorStage,
+  cutSilencesStage,
+  ingestStage,
+  previewStage,
+  renderStage,
+  transcribeStage,
+};

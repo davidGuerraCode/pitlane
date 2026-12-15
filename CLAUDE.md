@@ -1,6 +1,6 @@
 # Pitlane
 
-Local-first reel production pipeline. Spec: `docs/PRD.md`. Current phase plan: `docs/superpowers/plans/2026-12-09-fase-0-pipeline-cli.md`.
+Local-first reel production pipeline. Spec: `docs/PRD.md`. Current phase plan: `docs/superpowers/plans/2026-12-14-fase-1-workspace-ui-agent.md` (Fase 0: `2026-12-09-fase-0-pipeline-cli.md`).
 
 ## Layout
 
@@ -8,6 +8,8 @@ Local-first reel production pipeline. Spec: `docs/PRD.md`. Current phase plan: `
 - `packages/render` — Remotion project; renders only the transparent caption layer.
 - `workers/` — uv Python project (`pitlane-transcribe`, mlx-whisper).
 - `apps/cli` — `pitlane` command (`node apps/cli/src/main.ts`).
+- `apps/server` — Hono API on 127.0.0.1:4310 (Host/Origin guard, per-project job queue + SSE, Claude Code agent bridge with result cards, Brand Kit API); serves the built web app.
+- `apps/web` — Vite + React + Tailwind/DaisyUI UI: stage rail, transcript editor, live preview (Remotion Player via `@pitlane/render/player`), ride timeline, agent drawer, Brand Kit panel.
 - `skills/<stage>/SKILL.md` — how an agent operates each stage.
 
 ## Commands
@@ -16,6 +18,8 @@ Local-first reel production pipeline. Spec: `docs/PRD.md`. Current phase plan: `
 - `pnpm format` — apply Biome formatting and safe fixes.
 - `pnpm test` — unit tests (pure logic, run anywhere).
 - `pnpm test:media` — `*.media.test.ts`: need macOS + ffmpeg 7.1+, auto-editor, `say`, mlx-whisper, Remotion.
+- `pnpm ui` — `pitlane ui`: server + built web app at http://127.0.0.1:4310 (rebuilds the web app when stale). `pnpm dev:web` for Vite on :5173 against a running server.
+- `pnpm build:web` — production build of the UI (CI runs it).
 - `pnpm test:e2e` — full CLI flow on the synthetic fixture (macOS).
 - `uv run --project workers ruff check workers && uv run --project workers ruff format --check workers && uv run --project workers pytest -q workers/tests`
 
@@ -29,4 +33,6 @@ A new test that shells out to ffmpeg/say/mlx/Remotion belongs in a `*.media.test
 - A stage's `inputs()` must list every file/value it depends on — that is what makes re-runs incremental.
 - A stage that does not apply (preset table in `src/presets.ts`, or nothing to do) returns a reason from `skip()`: the runner deletes its old outputs and marks it `skipped`; downstream stages must work without its JSON.
 - Final encode uses libx264 with bitexact flags (deterministic); VideoToolbox only for proxies/previews.
+- Manual edits (UI or agent) go to `02_work/edits.json`, never to stage outputs; every agent turn and preview takes a snapshot (`src/history.ts`) so Deshacer / Volver a vN can restore it.
+- The agent is the user's own `claude -p`, run in the workspace with an allowlist (`allowedTools` in `apps/server/src/agent.ts`): read the project and Brand Kit, edit `edits.json`/brand files, `pitlane set|status`. Pitlane re-runs after the turn.
 - Zero paid dependencies; nothing leaves the machine.

@@ -5,10 +5,10 @@ description: Use when the edit keeps or loses the wrong parts ("quita esa muleti
 
 # cut-silences
 
-**Reads:** `02_work/transcript.json`, `02_work/media.json`, `brand.yaml` → `fillers`.
-**Writes:** `02_work/cuts.json` (`CutsSchema`: `keep[]` ranges in source seconds, `removed[]` with reason `silence | filler | retake`, `outputDurationSec`), `02_work/loudness.json`.
+**Reads:** `02_work/transcript.json`, `02_work/media.json`, `brand.yaml` → `fillers`, `02_work/edits.json` (manual cuts/restores, applied last).
+**Writes:** `02_work/cuts.json` (`CutsSchema`: `keep[]` ranges in source seconds, `removed[]` with reason `silence | filler | retake | manual`, `outputDurationSec`), `02_work/loudness.json`.
 
-**Safeguard:** loud audio ≥ 1 s with no transcribed words is kept, listed in `cuts.json` → `untranscribed`, and reported as a `⚠` warning. Usually Whisper missed speech: check `transcript.json`, fix `vocabulary`, re-run transcribe. If it really is noise (engine, wind), remove that range from `keep` by hand.
+**Safeguard:** loud audio ≥ 1 s with no transcribed words is kept, listed in `cuts.json` → `untranscribed`, and reported as a `⚠` warning. Usually Whisper missed speech: check `transcript.json`, fix `vocabulary`, re-run transcribe. If it really is noise (engine, wind), add it to `02_work/edits.json → removed` (see the `edits` skill); never edit `cuts.json`, it is regenerated.
 
 Re-run: `pitlane run <proyecto> --only cut-silences`
 
