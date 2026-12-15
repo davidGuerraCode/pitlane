@@ -1,7 +1,7 @@
-import { LivePreview, totalFrames } from "@pitlane/render/player";
-import { Player } from "@remotion/player";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { approve, fileUrl, openFolder, type ProjectView, render, restoreSnapshot, run } from "../api.ts";
+
+const LivePlayer = lazy(() => import("./LivePlayer.tsx"));
 
 /** "En vivo": instant player on the proxy. "Preview vN": the real encoded preview and the review actions. */
 export function PreviewPane({ id, project }: { id: string; project: ProjectView }) {
@@ -40,23 +40,15 @@ export function PreviewPane({ id, project }: { id: string; project: ProjectView 
       {tab === "live" &&
         (media ? (
           <div>
-            <Player
-              component={LivePreview}
-              inputProps={{
-                proxyUrl: fileUrl(id, media.proxy),
-                keep,
-                fps,
-                captions: project.captions,
-                fontDataUrl: null,
-              }}
-              durationInFrames={totalFrames(keep, fps)}
-              fps={fps}
-              compositionWidth={1080}
-              compositionHeight={1920}
-              style={{ width: "100%", aspectRatio: "9 / 16" }}
-              controls
-              acknowledgeRemotionLicense
-            />
+            <Suspense fallback={<div className="skeleton w-full" style={{ aspectRatio: "9 / 16" }} />}>
+              <LivePlayer
+                proxyUrl={fileUrl(id, media.proxy)}
+                keep={keep}
+                fps={fps}
+                captions={project.captions}
+                fontDataUrl={null}
+              />
+            </Suspense>
             <p className="mt-1 text-xs opacity-60">Vista rápida del proxy: sin LUT ni mezcla final.</p>
           </div>
         ) : (
