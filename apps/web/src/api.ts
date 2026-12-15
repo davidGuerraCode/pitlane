@@ -9,6 +9,7 @@ import type {
   Media,
   ProjectState,
   Range,
+  Reframe,
   RunnerEvent,
   StageView,
   Transcript,
@@ -27,6 +28,7 @@ export type ProjectView = {
   grade: Grade | null;
   audio: AudioPlan | null;
   edits: Edits | null;
+  reframe: Reframe | null;
   /** What the preview plays (cut timeline, or a clip's ranges / applied story when cuts are skipped). */
   keep: Range[] | null;
 };
@@ -61,10 +63,12 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 const p = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
 /** URL of a file inside the project, from the absolute path the pipeline recorded. */
+/** URL of a workspace file. A clip's media lives in its parent project, so the owner comes from the path. */
 export function fileUrl(id: string, abs: string): string {
-  const marker = `/projects/${id}/`;
-  const rel = abs.slice(abs.lastIndexOf(marker) + marker.length);
-  return `/files/${encodeURIComponent(id)}/${rel.split("/").map(encodeURIComponent).join("/")}`;
+  const own = abs.lastIndexOf(`/projects/${id}/`);
+  const at = own >= 0 ? own : abs.lastIndexOf("/projects/");
+  const [owner = id, ...rest] = abs.slice(at + "/projects/".length).split("/");
+  return `/files/${encodeURIComponent(owner)}/${rest.map(encodeURIComponent).join("/")}`;
 }
 
 export const getProjects = () => call<ProjectSummary[]>("GET", "/api/projects");

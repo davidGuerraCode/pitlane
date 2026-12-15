@@ -6,6 +6,8 @@ export * from "./highlights/picks.ts";
 export * from "./highlights/score.ts";
 export * from "./history.ts";
 export * from "./io.ts";
+export * from "./reframe/crop.ts";
+export * from "./reframe/track.ts";
 export * from "./runner.ts";
 export * from "./schemas.ts";
 export * from "./stages/index.ts";

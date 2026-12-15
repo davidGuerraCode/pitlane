@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sequencesFor } from "../src/LivePreview.tsx";
+import { cropPosition, sequencesFor } from "../src/LivePreview.tsx";
 
 describe("sequencesFor", () => {
   it("plays each keep range back to back from its own place in the proxy", () => {
@@ -27,5 +27,33 @@ describe("sequencesFor", () => {
       25,
     );
     expect(s).toEqual([{ from: 0, durationInFrames: 24, trimBefore: 13, trimAfter: 37 }]);
+  });
+});
+
+describe("cropPosition", () => {
+  const keep = [
+    { start: 0, end: 2 },
+    { start: 5, end: 7 },
+  ];
+
+  it("centers the window when there is no track and no offset", () => {
+    expect(cropPosition(null, keep, 30, 0)).toBe("50% 50%");
+  });
+
+  it("moves the window with the manual offset, like the render", () => {
+    expect(cropPosition({ keyframes: [], offsetX: -0.5, aspect: 16 / 9 }, keep, 30, 0)).toBe("0% 50%");
+  });
+
+  it("follows the source-time track through the cuts", () => {
+    // Output frame 90 (3 s) plays source 6 s, where the face is at the far right.
+    const crop = {
+      keyframes: [
+        { t: 0, x: 0.5 },
+        { t: 6, x: 0.95 },
+      ],
+      offsetX: 0,
+      aspect: 16 / 9,
+    };
+    expect(cropPosition(crop, keep, 30, 90)).toBe("100% 50%");
   });
 });

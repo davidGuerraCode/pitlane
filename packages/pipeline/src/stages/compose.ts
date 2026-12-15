@@ -5,6 +5,7 @@ import { footageKeep, loadEdits } from "../edits.ts";
 import { run } from "../exec.ts";
 import { snapshot } from "../history.ts";
 import { readJsonIfExists, sourceFile } from "../io.ts";
+import { cropXExpr, toOutputKeyframes } from "../reframe/crop.ts";
 import { computeInputHash, type Stage, type StageContext } from "../runner.ts";
 import { type AudioPlan, type Cuts, CutsSchema, type Grade, GradeSchema, type Media } from "../schemas.ts";
 import { type HashPart, hashInputs, readState, updateState } from "../state.ts";
@@ -14,6 +15,7 @@ import { colorStage, gradeFile, lutFilter } from "./color.ts";
 import { clipInput, cutSilencesStage, cutsFile } from "./cut-silences.ts";
 import { snapKeep } from "./cuts-plan.ts";
 import { ingestStage, loadMedia, mediaFile } from "./ingest.ts";
+import { loadReframe, reframeFile } from "./reframe.ts";
 import { transcribeStage } from "./transcribe.ts";
 
 export const OUT_W = 1080;
@@ -31,6 +33,8 @@ export interface GraphOptions {
   out: string;
   /** Where the caller writes `filterScript`; passed to ffmpeg as `-/filter_complex`. */
   scriptPath: string;
+  /** ffmpeg crop x expression (reframe track + manual offset); null = centered. */
+  cropX?: string | null;
 }
 
 const num = (n: number) => Number(n.toFixed(6)).toString();
@@ -50,7 +54,7 @@ export function buildGraph(o: GraphOptions): { args: string[]; filterScript: str
     "setpts=N/FRAME_RATE/TB",
     ...(lut ? [lut] : []),
     `scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase`,
-    `crop=${OUT_W}:${OUT_H}`,
+    o.cropX ? `crop=${OUT_W}:${OUT_H}:x='${o.cropX}'` : `crop=${OUT_W}:${OUT_H}`,
     "setsar=1",
   ].join(",");
   const post = o.quality === "preview" ? ",scale=540:960" : "";
@@ -137,7 +141,10 @@ const exists = (f: string) =>
 
 /** Everything that changes the picture or sound of the reel. */
 async function composeInputs(ctx: StageContext): Promise<HashPart[]> {
-  const { storyRanges } = await loadEdits(ctx);
+  const {
+    storyRanges,
+    reframe: { offsetX },
+  } = await loadEdits(ctx);
   const grade = await loadGradeOrNone(ctx, await loadMedia(ctx));
   const audio = await loadAudio(ctx);
   const font = ctx.brand.captionStyle.fontFile ? ctx.brand.resolve(ctx.brand.captionStyle.fontFile) : null;
@@ -159,6 +166,9 @@ async function composeInputs(ctx: StageContext): Promise<HashPart[]> {
     // Without cuts.json the footage is the clip's ranges and the applied story (added only when set).
     ...clipInput((await readState(ctx.projectDir)).clip),
     ...(storyRanges ? [JSON.stringify(storyRanges)] : []),
+    // Reframe track and manual offset, only when present (centered projects keep their hash).
+    ...((await exists(reframeFile(ctx))) ? [{ file: reframeFile(ctx) }] : []),
+    ...(offsetX !== 0 ? [`offsetX:${offsetX}`] : []),
   ];
 }
 
@@ -200,6 +210,11 @@ async function compose(ctx: StageContext, quality: GraphOptions["quality"], out:
     ? await ensureOverlay(ctx, outputDuration(cuts.keep, media.fps), media.fps)
     : null;
   const scriptPath = join(ctx.paths.work, `graph-${quality}.txt`);
+  const track = (await loadReframe(ctx))?.keyframes ?? [];
+  const cropX = cropXExpr(
+    toOutputKeyframes(track, snapKeep(cuts.keep, media.fps)),
+    (await loadEdits(ctx)).reframe.offsetX,
+  );
   const g = buildGraph({
     media,
     cuts,
@@ -210,6 +225,7 @@ async function compose(ctx: StageContext, quality: GraphOptions["quality"], out:
     music: audio.music?.file ?? null,
     out,
     scriptPath,
+    cropX,
   });
   await writeFile(scriptPath, g.filterScript);
   await run("ffmpeg", g.args, { log: ctx.log });

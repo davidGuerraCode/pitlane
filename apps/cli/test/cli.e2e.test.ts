@@ -45,12 +45,13 @@ describe("pitlane CLI end to end", () => {
       "transcribe",
       "highlights",
       "cut-silences",
+      "reframe",
       "captions",
       "audio",
       "preview",
     ]);
-    // Fixture camera is unknown and the default brand has no creative LUT; reframe is a placeholder until Fase 2 Task 8.
-    expect(lines(first, "↷")).toEqual(["reframe", "color"]);
+    // Fixture camera is unknown and the default brand has no creative LUT.
+    expect(lines(first, "↷")).toEqual(["color"]);
     console.log(`pitlane run on fixture: ${runSec.toFixed(1)} s`);
 
     expect(() => pitlane(ws, "render", project)).toThrow(/not approved/);

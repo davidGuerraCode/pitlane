@@ -56,6 +56,12 @@ export function PreviewPane({
                 fps={fps}
                 captions={project.captions}
                 fontDataUrl={null}
+                crop={{
+                  keyframes: project.reframe?.keyframes ?? [],
+                  // Older edits.json files have no reframe block.
+                  offsetX: project.edits?.reframe?.offsetX ?? 0,
+                  aspect: media.width / media.height,
+                }}
               />
             </Suspense>
             <p className="mt-1 text-xs opacity-60">Vista rápida del proxy: sin LUT ni mezcla final.</p>

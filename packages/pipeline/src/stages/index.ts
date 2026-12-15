@@ -25,6 +25,7 @@ export const RENDER: Stage = renderStage;
 
 export { approve } from "./compose.ts";
 export { candidatesFile, signalsFile } from "./highlights.ts";
+export { loadReframe, reframeFile } from "./reframe.ts";
 export {
   audioStage,
   captionsStage,

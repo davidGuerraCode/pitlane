@@ -1,4 +1,7 @@
-import { AbsoluteFill, OffthreadVideo, Sequence } from "remotion";
+import { useMemo } from "react";
+import { AbsoluteFill, OffthreadVideo, Sequence, useCurrentFrame } from "remotion";
+import { objectPositionX, toOutputKeyframes, xAt } from "../../pipeline/src/reframe/crop.ts";
+import type { CropPoint } from "../../pipeline/src/reframe/track.ts";
 import type { Captions, Range } from "../../pipeline/src/schemas.ts";
 import { CaptionsOverlay } from "./CaptionsOverlay.tsx";
 
@@ -8,7 +11,24 @@ export type LivePreviewProps = {
   fps: number;
   captions: Captions | null;
   fontDataUrl: string | null;
+  /** Reframe track (source time), manual offset and source aspect (w/h); null = centered. */
+  crop?: PreviewCrop | null;
 };
+
+export type PreviewCrop = { keyframes: CropPoint[]; offsetX: number; aspect: number };
+
+const CENTERED = "50% 50%";
+
+/** object-position for output-time keyframes at output time t. */
+function positionAt(outputKeyframes: CropPoint[], offsetX: number, aspect: number, t: number): string {
+  return `${Number(objectPositionX(xAt(outputKeyframes, t) + offsetX, aspect).toFixed(3))}% 50%`;
+}
+
+/** CSS object-position showing the same 9:16 window as the render at output `frame`. */
+export function cropPosition(crop: PreviewCrop | null | undefined, keep: Range[], fps: number, frame: number): string {
+  if (!crop) return CENTERED;
+  return positionAt(toOutputKeyframes(crop.keyframes, keep), crop.offsetX, crop.aspect, frame / fps);
+}
 
 export type PreviewSequence = { from: number; durationInFrames: number; trimBefore: number; trimAfter: number };
 
@@ -34,7 +54,11 @@ export const totalFrames = (keep: Range[], fps: number) =>
   );
 
 /** Instant preview in the browser: the proxy, cut by `keep`, center-cropped to 9:16, with the caption layer. */
-export function LivePreview({ proxyUrl, keep, fps, captions, fontDataUrl }: LivePreviewProps) {
+export function LivePreview({ proxyUrl, keep, fps, captions, fontDataUrl, crop }: LivePreviewProps) {
+  const frame = useCurrentFrame();
+  // Map the track onto the reel's timeline once per change; per frame only the interpolation runs.
+  const outputKeyframes = useMemo(() => (crop ? toOutputKeyframes(crop.keyframes, keep) : []), [crop, keep]);
+  const objectPosition = crop ? positionAt(outputKeyframes, crop.offsetX, crop.aspect, frame / fps) : CENTERED;
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>
       {sequencesFor(keep, fps).map((s) => (
@@ -43,7 +67,7 @@ export function LivePreview({ proxyUrl, keep, fps, captions, fontDataUrl }: Live
             src={proxyUrl}
             trimBefore={s.trimBefore}
             trimAfter={s.trimAfter}
-            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+            style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition }}
           />
         </Sequence>
       ))}

@@ -22,7 +22,7 @@ const NewProject = z.object({
   language: z.enum(["es", "en"]).default("es"),
 });
 const Import = z.object({ path: z.string().min(1), mode: z.enum(["copy", "link"]).default("copy") });
-const DECISIONS = ["media", "transcript", "cuts", "captions", "grade", "audio", "edits"] as const;
+const DECISIONS = ["media", "transcript", "cuts", "captions", "grade", "audio", "edits", "reframe"] as const;
 
 async function readOptionalJson(file: string): Promise<unknown> {
   try {

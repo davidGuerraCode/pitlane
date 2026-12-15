@@ -14,6 +14,7 @@ const EXPECTED = [
   "edits",
   "highlights",
   "ingest",
+  "reframe",
   "render",
   "transcribe",
 ];
