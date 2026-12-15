@@ -97,9 +97,9 @@ export function AgentDrawer({ preset, events, history, onClose, send, undo, appr
             );
           if (it.type === "tool")
             return (
-              <span key={key} className="badge badge-ghost badge-sm max-w-full truncate font-mono">
+              <div key={key} className="badge badge-ghost badge-sm flex max-w-full justify-start truncate font-mono">
                 {toolLine(it.name, it.input)}
-              </span>
+              </div>
             );
           if (it.type === "error")
             return (

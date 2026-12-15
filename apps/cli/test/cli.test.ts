@@ -61,3 +61,14 @@ describe("pitlane ui", () => {
     }
   });
 });
+
+describe("pitlane set", () => {
+  it("saves wind and music balance without running any stage", async () => {
+    const { ws, dir } = await project();
+    const r = pitlane(ws, "set", dir, "--wind", "off", "--music-balance", "-4");
+    expect(r.status).toBe(0);
+    const st = await readState(dir);
+    expect([st.wind, st.musicBalanceDb]).toEqual(["off", -4]);
+    expect(Object.values(st.stages).every((s) => s.status === "pending")).toBe(true);
+  });
+});

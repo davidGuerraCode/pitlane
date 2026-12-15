@@ -179,6 +179,8 @@ describe("agent turn", () => {
     expect(allowed).toContain("Edit(brand-kit/caption-styles/**)");
     expect(allowed.filter((t) => /^(Edit|Write|Read)$/.test(t))).toEqual([]);
     expect(allowed.some((t) => t.startsWith("Write(") && t.includes("01_raw"))).toBe(false);
+    // Pitlane re-runs after the turn; an agent-started run doubles the wait and can force unrelated stages.
+    expect(allowed.some((t) => t.startsWith("Bash(pitlane run"))).toBe(false);
   });
 
   it("says how to fix it when Claude Code is not installed", async () => {

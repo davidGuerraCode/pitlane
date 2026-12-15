@@ -41,7 +41,7 @@ export function allowedTools(projectId: string): string {
     `Write(${p}/02_work/edits.json)`,
     "Edit(brand-kit/brand.yaml)",
     "Edit(brand-kit/caption-styles/**)",
-    "Bash(pitlane run:*)",
+    "Bash(pitlane set:*)",
     "Bash(pitlane status:*)",
   ].join(",");
 }
