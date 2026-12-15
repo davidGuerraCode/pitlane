@@ -44,8 +44,10 @@ export function allowedTools(projectId: string): string {
     `Write(${p}/02_work/edits.json)`,
     "Edit(brand-kit/brand.yaml)",
     "Edit(brand-kit/caption-styles/**)",
-    "Bash(pitlane set:*)",
-    "Bash(pitlane status:*)",
+    `Bash(pitlane set ${projectId}:*)`,
+    `Bash(pitlane set ${p}:*)`,
+    `Bash(pitlane status ${projectId}:*)`,
+    `Bash(pitlane status ${p}:*)`,
   ].join(",");
 }
 
@@ -161,7 +163,12 @@ export class Agents {
       "--strict-mcp-config",
       ...(agentSessionId ? ["--resume", agentSessionId] : []),
     ];
-    const env = { ...process.env, PATH: `${await this.shim()}:${process.env.PATH ?? ""}` };
+    // PITLANE_PROJECT pins the pitlane CLI to this project (it refuses any other), whatever the allow rules say.
+    const env = {
+      ...process.env,
+      PATH: `${await this.shim()}:${process.env.PATH ?? ""}`,
+      PITLANE_PROJECT: projectId,
+    };
 
     let summary = "";
     let sessionId: string | null = null;

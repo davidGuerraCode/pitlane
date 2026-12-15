@@ -183,6 +183,8 @@ describe("agent turn", () => {
     expect(allowed.some((t) => t.startsWith("Bash(pitlane run"))).toBe(false);
     // Allow rules only add permissions: deny what must never happen, and do not inherit the user's own
     // settings (e.g. a global Bash(*) allow) or MCP servers.
+    expect(allowed).toContain(`Bash(pitlane set ${s.id}:*)`);
+    expect(allowed).not.toContain("Bash(pitlane set:*)");
     const denied = argv![argv!.indexOf("--disallowedTools") + 1]!.split(",");
     expect(denied).toEqual(expect.arrayContaining(["Bash(pitlane run:*)", "WebFetch", "WebSearch"]));
     expect(argv!.slice(argv!.indexOf("--permission-mode"), argv!.indexOf("--permission-mode") + 2)).toEqual([

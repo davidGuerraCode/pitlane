@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -71,9 +71,13 @@ const workspace = resolve(values.workspace ?? process.env.PITLANE_WORKSPACE ?? j
 
 function projectDir(arg: string | undefined): string {
   if (!arg) throw new Error("falta <proyecto>");
-  const candidates = isAbsolute(arg) ? [arg] : [join(workspace, "projects", arg), resolve(arg)];
+  const candidates = isAbsolute(arg) ? [arg] : [join(workspace, "projects", arg), join(workspace, arg), resolve(arg)];
   const found = candidates.find((c) => existsSync(join(c, "project.yaml")));
   if (!found) throw new Error(`proyecto no encontrado: ${arg} (buscado en ${join(workspace, "projects")})`);
+  // Set by the server for an agent turn: the agent may only act on the project it was opened for.
+  const pinned = process.env.PITLANE_PROJECT;
+  if (pinned && realpathSync(found) !== realpathSync(join(workspace, "projects", pinned)))
+    throw new Error(`este agente solo puede usar el proyecto ${pinned}`);
   return found;
 }
 

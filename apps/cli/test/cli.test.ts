@@ -72,3 +72,21 @@ describe("pitlane set", () => {
     expect(Object.values(st.stages).every((s) => s.status === "pending")).toBe(true);
   });
 });
+
+describe("agent scoping", () => {
+  it("refuses another project when PITLANE_PROJECT pins the agent to one", async () => {
+    // The agent of project A must not change project B's settings through the pitlane shim.
+    const { ws, dir } = await project();
+    const other = pitlane(ws, "new", "Otra").stdout.trim().split("\n").at(-1)!;
+    const run = (target: string) =>
+      spawnSync("node", [MAIN, "set", target, "--wind", "off"], {
+        encoding: "utf8",
+        env: { ...process.env, PITLANE_WORKSPACE: ws, PITLANE_PROJECT: dir.split("/").at(-1)! },
+      });
+    const refused = run(other);
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain("solo puede usar el proyecto");
+    expect((await readState(other)).wind).toBe("low");
+    expect(run(`projects/${dir.split("/").at(-1)}`).status).toBe(0);
+  });
+});
