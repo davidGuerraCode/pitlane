@@ -4,13 +4,22 @@ import { approve, fileUrl, openFolder, type ProjectView, render, restoreSnapshot
 const LivePlayer = lazy(() => import("./LivePlayer.tsx"));
 
 /** "En vivo": instant player on the proxy. "Preview vN": the real encoded preview and the review actions. */
-export function PreviewPane({ id, project }: { id: string; project: ProjectView }) {
+export function PreviewPane({
+  id,
+  project,
+  onChanged,
+}: {
+  id: string;
+  project: ProjectView;
+  /** Reload the project: approve/restore change state without a live runner event. */
+  onChanged: () => void;
+}) {
   const review = project.state.review;
   const [tab, setTab] = useState<"live" | "review">("live");
   const [error, setError] = useState<string | null>(null);
   const act = (f: () => Promise<unknown>) => () => {
     setError(null);
-    f().catch((e: Error) => setError(e.message));
+    f().then(onChanged, (e: Error) => setError(e.message));
   };
   const media = project.media;
   const keep = project.cuts?.keep ?? (media ? [{ start: 0, end: media.durationSec }] : []);
