@@ -13,6 +13,7 @@ dependencies = [
 [project.scripts]
 pitlane-transcribe = "pitlane_workers.transcribe:main"
 pitlane-signals = "pitlane_workers.signals:main"
+pitlane-faces = "pitlane_workers.faces:main"
 
 [dependency-groups]
 dev = ["pytest", "ruff"]
