@@ -1,5 +1,7 @@
 import type {
   AudioPlan,
+  Brand,
+  CaptionStyle,
   Captions,
   Cuts,
   Edits,
@@ -110,3 +112,17 @@ export function useProject(id: string) {
 
   return { project, job, runner, agent, error, refresh };
 }
+
+export type BrandView = {
+  brand: Brand;
+  captionStyle: CaptionStyle;
+  files: { luts: string[]; music: string[]; fonts: string[] };
+};
+export type BrandPatch = Partial<Pick<Brand, "vocabulary" | "fillers" | "creativeLut">> & {
+  music?: Partial<Brand["music"]>;
+};
+export const getBrand = () => call<BrandView>("GET", "/api/brand");
+export const patchBrand = (b: BrandPatch) => call("PATCH", "/api/brand", b);
+export const patchCaptionStyle = (s: Partial<CaptionStyle>) => call("PATCH", "/api/brand/caption-style", s);
+export const addBrandFile = (kind: "lut" | "music" | "font", path: string) =>
+  call<{ file: string }>("POST", "/api/brand/files", { kind, path });

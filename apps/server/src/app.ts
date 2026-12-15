@@ -4,6 +4,7 @@ import { Agents } from "./agent.ts";
 import { localOnly } from "./guard.ts";
 import { ProjectJobs } from "./jobs.ts";
 import { agentRoutes } from "./routes/agent.ts";
+import { brandRoutes } from "./routes/brand.ts";
 import { type Exec, fileRoutes, waveformRoutes } from "./routes/files.ts";
 import { projectRoutes } from "./routes/projects.ts";
 import { runRoutes } from "./routes/run.ts";
@@ -33,6 +34,7 @@ export function createApp(opts: AppOptions) {
     "/api/projects",
     waveformRoutes(opts.workspace, opts.exec ?? ((cmd, args) => run(cmd, args, { log: "/dev/null" }))),
   );
+  app.route("/api/brand", brandRoutes(opts.workspace));
   app.route("/files", fileRoutes(opts.workspace));
   return { app, jobs, agents, ready: jobs.recover() };
 }

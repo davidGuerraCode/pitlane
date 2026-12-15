@@ -12,6 +12,7 @@ import {
   useProject,
 } from "../api.ts";
 import { AgentDrawer } from "../components/AgentDrawer.tsx";
+import { BrandPanel } from "../components/BrandPanel.tsx";
 import { LutCompare } from "../components/LutCompare.tsx";
 import { PreviewPane } from "../components/PreviewPane.tsx";
 import { RideTimeline } from "../components/RideTimeline.tsx";
@@ -99,7 +100,11 @@ export function Project({ id }: { id: string }) {
             <p className="opacity-60">La transcripción aparece aquí cuando termine la etapa de transcripción.</p>
           )}
         </section>
-        {brandOpen && <aside data-slot="brand" className="min-w-0 overflow-auto" />}
+        {brandOpen && (
+          <aside data-slot="brand" className="min-w-0 overflow-auto">
+            <BrandPanel onChanged={live.refresh} />
+          </aside>
+        )}
       </div>
       {agentOpen && (
         <AgentDrawer
