@@ -10,6 +10,7 @@ import { cropXExpr, toOutputKeyframes } from "../reframe/crop.ts";
 import { computeInputHash, type Stage, type StageContext } from "../runner.ts";
 import { type AudioPlan, type Cuts, CutsSchema, type Grade, GradeSchema, type Media } from "../schemas.ts";
 import { type HashPart, hashInputs, readState, updateState } from "../state.ts";
+import { renderThumbnail, thumbnailTitle } from "../thumbnail.ts";
 import { audioFile, audioFilter, audioStage, loadAudio } from "./audio.ts";
 import { captionsFile, captionsStage, loadCaptions, outputDuration } from "./captions.ts";
 import { colorStage, gradeFile, lutFilter } from "./color.ts";
@@ -279,7 +280,8 @@ export const renderStage: Stage = {
   version: 1,
   async inputs(ctx) {
     const { review } = await readState(ctx.projectDir);
-    return [...(await composeInputs(ctx)), JSON.stringify(review)];
+    // The cover's title (YouTube copy, clip or project title) is part of the render.
+    return [...(await composeInputs(ctx)), JSON.stringify(review), `title:${await thumbnailTitle(ctx)}`];
   },
   async run(ctx) {
     const { review } = await readState(ctx.projectDir);
@@ -291,28 +293,13 @@ export const renderStage: Stage = {
     const thumb = join(ctx.paths.final, `${name}.jpg`);
     await compose(ctx, "final", out);
     const media = await loadMedia(ctx);
-    const cuts = await loadCutsOrWhole(ctx, media);
-    await run(
-      "ffmpeg",
-      [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-y",
-        "-ss",
-        num(Math.min(1, outputDuration(cuts.keep, media.fps) / 2)),
-        "-i",
-        out,
-        "-frames:v",
-        "1",
-        "-q:v",
-        "2",
-        thumb,
-      ],
-      {
-        log: ctx.log,
-      },
-    );
+    await renderThumbnail(ctx, {
+      keep: snapKeep((await loadCutsOrWhole(ctx, media)).keep, media.fps),
+      grade: await loadGradeOrNone(ctx, media),
+      track: (await loadReframe(ctx))?.keyframes ?? [],
+      offsetX: (await loadEdits(ctx)).reframe.offsetX,
+      out: thumb,
+    });
     return [out, thumb, ...(await writeFinalTexts(ctx.projectDir))];
   },
 };
