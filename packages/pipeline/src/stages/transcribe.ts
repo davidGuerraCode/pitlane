@@ -9,7 +9,7 @@ import { loadMedia, mediaFile } from "./ingest.ts";
 
 export const DEFAULT_WHISPER_MODEL = "mlx-community/whisper-large-v3-turbo";
 
-const workersDir = () => process.env.PITLANE_WORKERS_DIR ?? resolve(import.meta.dirname, "../../../../workers");
+export const workersDir = () => process.env.PITLANE_WORKERS_DIR ?? resolve(import.meta.dirname, "../../../../workers");
 const model = () => process.env.PITLANE_WHISPER_MODEL ?? DEFAULT_WHISPER_MODEL;
 
 export const transcriptFile = (ctx: StageContext) => join(ctx.paths.work, "transcript.json");

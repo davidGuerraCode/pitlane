@@ -40,9 +40,17 @@ describe("pitlane CLI end to end", () => {
     const t0 = Date.now();
     const first = pitlane(ws, "run", project);
     const runSec = (Date.now() - t0) / 1000;
-    expect(lines(first, "✓")).toEqual(["ingest", "transcribe", "cut-silences", "captions", "audio", "preview"]);
-    // Fixture camera is unknown and the default brand has no creative LUT; highlights/reframe are placeholders until Fase 2 Tasks 3 and 8.
-    expect(lines(first, "↷")).toEqual(["highlights", "reframe", "color"]);
+    expect(lines(first, "✓")).toEqual([
+      "ingest",
+      "transcribe",
+      "highlights",
+      "cut-silences",
+      "captions",
+      "audio",
+      "preview",
+    ]);
+    // Fixture camera is unknown and the default brand has no creative LUT; reframe is a placeholder until Fase 2 Task 8.
+    expect(lines(first, "↷")).toEqual(["reframe", "color"]);
     console.log(`pitlane run on fixture: ${runSec.toFixed(1)} s`);
 
     expect(() => pitlane(ws, "render", project)).toThrow(/not approved/);
