@@ -21,7 +21,7 @@ Local-first reel production pipeline. Spec: `docs/PRD.md`. Current phase plan: `
 - `pnpm ui` — `pitlane ui`: server + built web app at http://127.0.0.1:4310 (rebuilds the web app when stale). `pnpm dev:web` for Vite on :5173 against a running server.
 - `pnpm build:web` — production build of the UI (CI runs it).
 - `pnpm test:e2e` — full CLI flow on the synthetic fixture (macOS).
-- `uv run --project workers ruff check workers && uv run --project workers ruff format --check workers && uv run --project workers pytest -q workers/tests`
+- `uv run --project workers ruff check workers && uv run --project workers ruff format --check workers && uv run --project workers pytest -q -m "not media" workers/tests` (`-m media`: worker tests that need ffmpeg, macOS)
 
 CI (`.github/workflows/ci.yml`): Linux jobs run lint/typecheck/unit and the Python checks; a macOS job runs media + e2e.
 A new test that shells out to ffmpeg/say/mlx/Remotion belongs in a `*.media.test.ts` file.

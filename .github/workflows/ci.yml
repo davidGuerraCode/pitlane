@@ -44,7 +44,7 @@ jobs:
       - run: uv sync --project workers --locked
       - run: uv run --project workers ruff check workers
       - run: uv run --project workers ruff format --check workers
-      - run: uv run --project workers pytest -q workers/tests
+      - run: uv run --project workers pytest -q -m "not media" workers/tests
 
   media:
     name: Media + end-to-end (macOS)
@@ -81,5 +81,6 @@ jobs:
           key: hf-${{ env.PITLANE_WHISPER_MODEL }}
       - run: pnpm install --frozen-lockfile
       - run: uv sync --project workers --locked
+      - run: uv run --project workers pytest -q -m media workers/tests
       - run: pnpm test:media
       - run: pnpm test:e2e

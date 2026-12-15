@@ -4,10 +4,15 @@ version = "0.0.0"
 description = "Pitlane media workers (transcription)"
 requires-python = ">=3.11"
 # mlx-whisper runs only on Apple Silicon; Linux CI installs the pure-Python parts for linting and unit tests.
-dependencies = ["mlx-whisper; sys_platform == 'darwin'"]
+dependencies = [
+    "mlx-whisper; sys_platform == 'darwin'",
+    "numpy>=2",
+    "scenedetect[opencv-headless]>=0.6",
+]
 
 [project.scripts]
 pitlane-transcribe = "pitlane_workers.transcribe:main"
+pitlane-signals = "pitlane_workers.signals:main"
 
 [dependency-groups]
 dev = ["pytest", "ruff"]
@@ -25,3 +30,6 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+markers = ["media: needs ffmpeg and macOS media tools"]
