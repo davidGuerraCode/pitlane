@@ -17,7 +17,7 @@ import {
   readState,
   runPipeline,
   STAGES,
-  writeState,
+  updateState,
 } from "@pitlane/pipeline";
 
 const USAGE = `pitlane — línea de producción de reels
@@ -137,13 +137,12 @@ async function saveSettings(dir: string): Promise<void> {
   const wind = parseWind();
   const musicBalanceDb = parseMusicBalance();
   if (!language && !wind && musicBalanceDb === undefined) return;
-  const st = await readState(dir);
-  await writeState(dir, {
+  await updateState(dir, (st) => ({
     ...st,
     language: language ?? st.language,
     wind: wind ?? st.wind,
     musicBalanceDb: musicBalanceDb === undefined ? st.musicBalanceDb : musicBalanceDb,
-  });
+  }));
 }
 
 const WEB = resolve(import.meta.dirname, "../../web");

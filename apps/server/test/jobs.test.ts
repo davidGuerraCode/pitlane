@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { readState, writeState } from "@pitlane/pipeline";
+import { readState, type Stage, writeState } from "@pitlane/pipeline";
 import { describe, expect, it } from "vitest";
 import { fakeStages } from "./fake-stages.ts";
 import { server } from "./helpers.ts";
@@ -20,6 +20,37 @@ describe("project job queue", () => {
     const runsOfA = log.filter((l) => l.stage === "a");
     expect(runsOfA).toHaveLength(2);
     expect(runsOfA[1]!.start).toBeGreaterThanOrEqual(log.filter((l) => l.stage === "b")[0]!.end);
+  });
+
+  it("a queued ↻ on one stage merged with an edit does not force every stage to re-run", async () => {
+    // ↻ captions + deleting a word during a run must not re-transcribe (minutes) the whole clip.
+    const ran: string[] = [];
+    let hold = Promise.resolve();
+    const stage = (name: string): Stage => ({
+      name,
+      version: 1,
+      inputs: async () => ["fixed"],
+      run: async () => {
+        ran.push(name);
+        await hold;
+        return [];
+      },
+    });
+    const stages = ["ingest", "transcribe", "captions", "preview"].map(stage);
+    const { jobs, json } = await server({ stages });
+    const id = await newProject(json);
+    await jobs.enqueue(id, {});
+    ran.length = 0;
+    let release = () => {};
+    hold = new Promise((r) => {
+      release = r;
+    });
+    const busy = jobs.enqueue(id, { only: "preview", force: true });
+    const merged = Promise.all([jobs.enqueue(id, { only: "captions", force: true }), jobs.enqueue(id, {})]);
+    release();
+    await busy;
+    await merged;
+    expect(ran).toEqual(["preview", "captions", "preview"]);
   });
 
   it("marks a stage left running by a crashed server as interrupted", async () => {

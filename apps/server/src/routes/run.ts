@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { approve, EditsSchema, readState, restore, saveEdits, writeState } from "@pitlane/pipeline";
+import { approve, EditsSchema, restore, saveEdits, updateState } from "@pitlane/pipeline";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
@@ -63,7 +63,7 @@ export function runRoutes(workspace: string, jobs: ProjectJobs) {
     const r = Settings.safeParse(await body(c));
     if (!r.success) return c.json({ error: r.error.message }, 400);
     const dir = c.get("dir");
-    await writeState(dir, { ...(await readState(dir)), ...r.data });
+    await updateState(dir, (s) => ({ ...s, ...r.data }));
     void jobs.enqueue(c.req.param("id"), {});
     return c.json({ queued: true }, 202);
   });

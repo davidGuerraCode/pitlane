@@ -3,7 +3,7 @@ import { access, appendFile, rm } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { type LoadedBrand, loadBrand } from "./brand.ts";
 import type { ProjectState, StageState } from "./schemas.ts";
-import { type HashPart, hashInputs, readState, writeState } from "./state.ts";
+import { type HashPart, hashInputs, readState, updateState } from "./state.ts";
 import { type ProjectPaths, projectPaths } from "./workspace.ts";
 
 export interface StageContext {
@@ -97,10 +97,9 @@ async function allExist(files: string[]): Promise<boolean> {
 
 async function updateStage(projectDir: string, name: string, patch: Partial<StageState>): Promise<ProjectState> {
   // Re-read so writes a stage made to state (e.g. preview's review entry) are kept.
-  const state = await readState(projectDir);
-  state.stages[name] = { ...EMPTY, ...state.stages[name], ...patch, updatedAt: new Date().toISOString() };
-  await writeState(projectDir, state);
-  return state;
+  return updateState(projectDir, (state) => {
+    state.stages[name] = { ...EMPTY, ...state.stages[name], ...patch, updatedAt: new Date().toISOString() };
+  });
 }
 
 export async function runPipeline(projectDir: string, stages: Stage[], opts: RunOptions = {}): Promise<ProjectState> {

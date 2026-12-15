@@ -1,6 +1,6 @@
 import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { readState, writeState } from "./state.ts";
+import { readState, updateState } from "./state.ts";
 import { projectPaths } from "./workspace.ts";
 
 /** project.yaml fields a user or the agent can change; stage state is never snapshotted. */
@@ -99,7 +99,7 @@ export async function restore(projectDir: string, id: string): Promise<void> {
   for (const f of await decisionFiles(work)) if (!saved.includes(f)) await rm(join(work, f));
   for (const f of saved) await copyFile(join(dir, f), join(work, f));
   const settings = JSON.parse(await readFile(join(dir, SETTINGS_FILE), "utf8"));
-  await writeState(projectDir, { ...(await readState(projectDir)), ...settings });
+  await updateState(projectDir, (s) => ({ ...s, ...settings }));
   const brand = await savedBrand(dir);
   if (brand) {
     for (const f of await brandFiles(brand.kit)) if (!(f in brand.files)) await rm(join(brand.kit, f));

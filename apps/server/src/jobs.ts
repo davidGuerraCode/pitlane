@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { RENDER, type RunnerEvent, readState, runPipeline, type Stage, writeState } from "@pitlane/pipeline";
+import { RENDER, type RunnerEvent, runPipeline, type Stage, updateState } from "@pitlane/pipeline";
 
 export type RunRequest = { only?: string; from?: string; force?: boolean; render?: boolean };
 export type JobState = "queued" | "running" | "idle";
@@ -71,15 +71,21 @@ export class ProjectJobs {
     return Math.max(0, i);
   }
 
-  /** Latest request wins; the merged job starts at the earliest stage either asked for. */
+  /**
+   * Two requests become one run. `only`/`from` already force from their stage in the runner, so a merged job
+   * becomes `from` the earliest such stage (earlier stages run incrementally). A global force survives only
+   * when one request asked for it without naming a stage.
+   */
   private merge(a: RunRequest, b: RunRequest): RunRequest {
-    const sameOnly = a.only !== undefined && a.only === b.only;
-    const from = this.stages[Math.min(this.startIndex(a), this.startIndex(b))]?.name;
-    return {
-      ...(sameOnly ? { only: a.only } : from && from !== this.stages[0]?.name ? { from } : {}),
-      force: a.force || b.force || undefined,
-      render: a.render || b.render || undefined,
-    };
+    const render = a.render || b.render || undefined;
+    if (a.only !== undefined && a.only === b.only)
+      return { only: a.only, force: a.force || b.force || undefined, render };
+    const globalForce = [a, b].some((r) => r.force && r.only === undefined && r.from === undefined);
+    if (globalForce) return { force: true, render };
+    const named = [a, b].filter((r) => r.only !== undefined || r.from !== undefined);
+    if (named.length === 0) return { render };
+    const from = this.stages[Math.min(...named.map((r) => this.startIndex(r)))]?.name;
+    return { from, render };
   }
 
   /** Publish an SSE event to everyone watching the project. */
@@ -109,17 +115,14 @@ export class ProjectJobs {
     const ids = await readdir(join(this.workspace, "projects")).catch(() => [] as string[]);
     for (const id of ids) {
       const dir = join(this.workspace, "projects", id);
-      const st = await readState(dir).catch(() => null);
-      if (!st) continue;
-      let changed = false;
-      for (const s of Object.values(st.stages)) {
-        if (s.status === "running") {
-          s.status = "failed";
-          s.error = "interrumpido: el servidor se reinició";
-          changed = true;
+      await updateState(dir, (st) => {
+        for (const s of Object.values(st.stages)) {
+          if (s.status === "running") {
+            s.status = "failed";
+            s.error = "interrumpido: el servidor se reinició";
+          }
         }
-      }
-      if (changed) await writeState(dir, st);
+      }).catch(() => null); // not a valid project: leave it alone
     }
   }
 }

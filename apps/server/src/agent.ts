@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { diff, readState, restore, snapshot, writeState } from "@pitlane/pipeline";
+import { diff, readState, restore, snapshot, updateState } from "@pitlane/pipeline";
 import type { ProjectJobs } from "./jobs.ts";
 
 export type ResultCard = {
@@ -176,7 +176,7 @@ export class Agents {
       this.emit(projectId, { type: "error", message });
       return null;
     }
-    if (sessionId) await writeState(dir, { ...(await readState(dir)), agentSessionId: sessionId });
+    if (sessionId) await updateState(dir, (s) => ({ ...s, agentSessionId: sessionId }));
     if (exit.code !== 0 && !summary) {
       this.emit(projectId, {
         type: "error",
