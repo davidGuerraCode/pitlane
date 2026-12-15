@@ -12,6 +12,7 @@ const audio: AudioPlan = {
   duck: { threshold: 0.05, ratio: 8, attackMs: 20, releaseMs: 300 },
   targetLufs: -14,
   truePeakDb: -1.5,
+  mix: "duck",
 };
 
 function streamDurations(file: string) {

@@ -116,6 +116,8 @@ export const AudioPlanSchema = z.object({
   }),
   targetLufs: z.number().default(-14),
   truePeakDb: z.number().default(-1.5),
+  /** duck: music sits under a voice (reel-hablado). balance: music and ride audio at equal loudness (rodada-con-musica). */
+  mix: z.enum(["duck", "balance"]).default("duck"),
 });
 export type AudioPlan = z.infer<typeof AudioPlanSchema>;
 
