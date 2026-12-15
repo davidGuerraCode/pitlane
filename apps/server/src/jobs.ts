@@ -1,0 +1,124 @@
+import { EventEmitter } from "node:events";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { RENDER, type RunnerEvent, readState, runPipeline, type Stage, writeState } from "@pitlane/pipeline";
+
+export type RunRequest = { only?: string; from?: string; force?: boolean; render?: boolean };
+export type JobState = "queued" | "running" | "idle";
+
+type Slot = { running: Promise<void> | null; pending: { req: RunRequest; done: Promise<void> } | null };
+
+/** One job at a time per project; requests made while it runs merge into a single follow-up job. */
+export class ProjectJobs {
+  private slots = new Map<string, Slot>();
+  private buses = new Map<string, EventEmitter>();
+
+  private workspace: string;
+  private stages: Stage[];
+
+  constructor(workspace: string, stages: Stage[]) {
+    this.workspace = workspace;
+    this.stages = stages;
+  }
+
+  events(projectId: string): EventEmitter {
+    let bus = this.buses.get(projectId);
+    if (!bus) {
+      bus = new EventEmitter();
+      bus.setMaxListeners(50);
+      this.buses.set(projectId, bus);
+    }
+    return bus;
+  }
+
+  busy(projectId: string): boolean {
+    return this.slots.get(projectId)?.running != null;
+  }
+
+  /** Resolves when nothing is running or queued for the project. */
+  async idle(projectId: string): Promise<void> {
+    for (let s = this.slots.get(projectId); s?.running || s?.pending; s = this.slots.get(projectId)) {
+      await (s.pending?.done ?? s.running);
+    }
+  }
+
+  /** Resolves when the job that carries this request has finished (it may have been merged with others). */
+  enqueue(projectId: string, req: RunRequest): Promise<void> {
+    const slot = this.slots.get(projectId) ?? { running: null, pending: null };
+    this.slots.set(projectId, slot);
+    if (!slot.running) {
+      slot.running = this.execute(projectId, req);
+      return slot.running;
+    }
+    if (slot.pending) {
+      slot.pending.req = this.merge(slot.pending.req, req);
+      return slot.pending.done;
+    }
+    const pending = { req, done: Promise.resolve() };
+    pending.done = slot.running.then(() => {
+      slot.pending = null;
+      slot.running = this.execute(projectId, pending.req);
+      return slot.running;
+    });
+    slot.pending = pending;
+    this.emit(projectId, "job", { state: "queued" });
+    return pending.done;
+  }
+
+  private startIndex(req: RunRequest): number {
+    const name = req.only ?? req.from;
+    const i = name ? this.stages.findIndex((s) => s.name === name) : 0;
+    return Math.max(0, i);
+  }
+
+  /** Latest request wins; the merged job starts at the earliest stage either asked for. */
+  private merge(a: RunRequest, b: RunRequest): RunRequest {
+    const sameOnly = a.only !== undefined && a.only === b.only;
+    const from = this.stages[Math.min(this.startIndex(a), this.startIndex(b))]?.name;
+    return {
+      ...(sameOnly ? { only: a.only } : from && from !== this.stages[0]?.name ? { from } : {}),
+      force: a.force || b.force || undefined,
+      render: a.render || b.render || undefined,
+    };
+  }
+
+  private emit(projectId: string, event: string, data: unknown) {
+    this.events(projectId).emit("event", event, data);
+  }
+
+  private async execute(projectId: string, req: RunRequest): Promise<void> {
+    const dir = join(this.workspace, "projects", projectId);
+    const onEvent = (e: RunnerEvent) => this.emit(projectId, "runner", e);
+    this.emit(projectId, "job", { state: "running" });
+    try {
+      const state = await runPipeline(dir, this.stages, { only: req.only, from: req.from, force: req.force, onEvent });
+      const failed = Object.values(state.stages).some((s) => s.status === "failed");
+      if (req.render && !failed) await runPipeline(dir, [RENDER], { force: req.force, onEvent });
+    } catch (e) {
+      this.emit(projectId, "runner", { stage: "-", type: "fail", detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      const slot = this.slots.get(projectId)!;
+      slot.running = null;
+      if (!slot.pending) this.emit(projectId, "job", { state: "idle" });
+    }
+  }
+
+  /** A stage left "running" means the server died mid-run: mark it failed so the UI does not spin forever. */
+  async recover(): Promise<void> {
+    const ids = await readdir(join(this.workspace, "projects")).catch(() => [] as string[]);
+    for (const id of ids) {
+      const dir = join(this.workspace, "projects", id);
+      const st = await readState(dir).catch(() => null);
+      if (!st) continue;
+      let changed = false;
+      for (const s of Object.values(st.stages)) {
+        if (s.status === "running") {
+          s.status = "failed";
+          s.error = "interrumpido: el servidor se reinició";
+          changed = true;
+        }
+      }
+      if (changed) await writeState(dir, st);
+    }
+  }
+}

@@ -1,0 +1,85 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { readState, writeState } from "@pitlane/pipeline";
+import { describe, expect, it } from "vitest";
+import { fakeStages } from "./fake-stages.ts";
+import { server } from "./helpers.ts";
+
+async function newProject(json: (p: string, m: string, b: unknown) => Response | Promise<Response>) {
+  const r = await json("/api/projects", "POST", { title: "Ruta", preset: "reel-hablado" });
+  return ((await r.json()) as { id: string }).id;
+}
+
+describe("project job queue", () => {
+  it("never runs the same project twice at once and coalesces requests made while it runs", async () => {
+    // The user keeps deleting words while a run is going: one follow-up run, not one per keystroke.
+    const { stages, log } = fakeStages({ ms: 150 });
+    const { jobs, json } = await server({ stages });
+    const id = await newProject(json);
+    await Promise.all([jobs.enqueue(id, {}), jobs.enqueue(id, {}), jobs.enqueue(id, {}), jobs.enqueue(id, {})]);
+    const runsOfA = log.filter((l) => l.stage === "a");
+    expect(runsOfA).toHaveLength(2);
+    expect(runsOfA[1]!.start).toBeGreaterThanOrEqual(log.filter((l) => l.stage === "b")[0]!.end);
+  });
+
+  it("marks a stage left running by a crashed server as interrupted", async () => {
+    const { stages } = fakeStages();
+    const first = await server({ stages });
+    const id = await newProject(first.json);
+    const dir = join(first.workspace, "projects", id);
+    const st = await readState(dir);
+    st.stages.a = { ...st.stages.ingest!, status: "running" };
+    await writeState(dir, st);
+    const { ready } = (await import("../src/app.ts")).createApp({ workspace: first.workspace, stages });
+    await ready;
+    const after = (await readState(dir)).stages.a!;
+    expect([after.status, after.error]).toEqual(["failed", "interrumpido: el servidor se reinició"]);
+  });
+});
+
+describe("settings and edits", () => {
+  it("rejects an inverted cut range with the schema message and leaves edits.json alone", async () => {
+    const { stages } = fakeStages();
+    const { json, workspace } = await server({ stages });
+    const id = await newProject(json);
+    const r = await json(`/api/projects/${id}/edits`, "PUT", { removed: [{ start: 5, end: 2 }] });
+    expect(r.status).toBe(400);
+    expect(await r.text()).toMatch(/range end must be greater than start/);
+    await expect(readFile(join(workspace, "projects", id, "02_work", "edits.json"))).rejects.toThrow();
+  });
+
+  it("saves settings and edits and queues a run", async () => {
+    const { stages, log } = fakeStages();
+    const { json, jobs, workspace } = await server({ stages });
+    const id = await newProject(json);
+    expect((await json(`/api/projects/${id}/settings`, "PATCH", { wind: "high", musicBalanceDb: 4 })).status).toBe(202);
+    expect((await json(`/api/projects/${id}/settings`, "PATCH", { wind: "huracán" })).status).toBe(400);
+    await jobs.idle(id);
+    const st = await readState(join(workspace, "projects", id));
+    expect([st.wind, st.musicBalanceDb]).toEqual(["high", 4]);
+    expect(log.length).toBeGreaterThan(0);
+    expect((await json(`/api/projects/${id}/edits`, "PUT", { removed: [{ start: 1, end: 2 }] })).status).toBe(202);
+  });
+});
+
+describe("events", () => {
+  it("streams runner events of a run over SSE", async () => {
+    const { stages } = fakeStages();
+    const { req, json, jobs } = await server({ stages });
+    const id = await newProject(json);
+    const res = await req(`/api/projects/${id}/events`);
+    expect(res.headers.get("content-type")).toMatch(/text\/event-stream/);
+    const reader = res.body!.getReader();
+    const run = jobs.enqueue(id, {});
+    let text = "";
+    while ((text.match(/event: runner/g) ?? []).length < 3) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += new TextDecoder().decode(value);
+    }
+    await reader.cancel();
+    await run;
+    expect(text).toContain('"stage":"a"');
+    expect(text).toContain('"type":"done"');
+  });
+});

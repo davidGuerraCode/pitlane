@@ -1,8 +1,10 @@
 import { STAGES, type Stage } from "@pitlane/pipeline";
 import { Hono } from "hono";
 import { localOnly } from "./guard.ts";
+import { ProjectJobs } from "./jobs.ts";
 import { fileRoutes } from "./routes/files.ts";
 import { projectRoutes } from "./routes/projects.ts";
+import { runRoutes } from "./routes/run.ts";
 
 export type AppOptions = {
   workspace: string;
@@ -16,9 +18,11 @@ export type AppOptions = {
 
 export function createApp(opts: AppOptions) {
   const stages = opts.stages ?? STAGES;
+  const jobs = new ProjectJobs(opts.workspace, stages);
   const app = new Hono();
   app.use("*", localOnly);
   app.route("/api/projects", projectRoutes(opts.workspace, stages));
+  app.route("/api/projects", runRoutes(opts.workspace, jobs));
   app.route("/files", fileRoutes(opts.workspace));
-  return { app, jobs: null };
+  return { app, jobs, ready: jobs.recover() };
 }
