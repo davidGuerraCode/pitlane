@@ -5,8 +5,11 @@ import { projectPaths } from "./workspace.ts";
 
 /** project.yaml fields a user or the agent can change; stage state is never snapshotted. */
 const SETTINGS = ["preset", "language", "wind", "musicBalanceDb"] as const;
-/** Bookkeeping files that must not roll back with the decisions. */
-const EXCLUDE = new Set(["agent-cards.json"]);
+/**
+ * The only 02_work file a user or the agent edits. Stage outputs (transcript, cuts, captions…) are not
+ * snapshotted: they are regenerated from these decisions, and rolling them back mid-run would delete fresh work.
+ */
+const EDITABLE = ["edits.json"];
 const SETTINGS_FILE = "_settings.json";
 /** Brand Kit files (relative to brand-kit/) captured by snapshots that ask for them, under BRAND_DIR. */
 const BRAND_DIR = "_brand";
@@ -21,8 +24,8 @@ const ID = /^[0-9TZ-]+-[\w-]+$/;
 const historyDir = (projectDir: string) => join(projectPaths(projectDir).work, "history");
 
 async function decisionFiles(work: string): Promise<string[]> {
-  const entries = await readdir(work, { withFileTypes: true });
-  return entries.filter((e) => e.isFile() && e.name.endsWith(".json") && !EXCLUDE.has(e.name)).map((e) => e.name);
+  const names = await readdir(work).catch(() => [] as string[]);
+  return EDITABLE.filter((f) => names.includes(f));
 }
 
 async function settingsOf(projectDir: string): Promise<Record<string, unknown>> {
@@ -36,7 +39,7 @@ function snapshotPath(projectDir: string, id: string): string {
 }
 
 /**
- * Copy every decision JSON in 02_work and the editable settings, plus — with `brandKit` — the Brand Kit's
+ * Copy the editable decisions (edits.json) and settings, plus — with `brandKit` — the Brand Kit's
  * brand.yaml and caption styles (an agent turn may change those). Returns the snapshot id.
  */
 export async function snapshot(projectDir: string, label: string, opts: { brandKit?: string } = {}): Promise<string> {
@@ -92,7 +95,7 @@ export async function restore(projectDir: string, id: string): Promise<void> {
   const work = projectPaths(projectDir).work;
   let saved: string[];
   try {
-    saved = (await readdir(dir)).filter((f) => f !== SETTINGS_FILE && f !== BRAND_DIR);
+    saved = (await readdir(dir)).filter((f) => EDITABLE.includes(f)); // older snapshots also hold stage outputs
   } catch {
     throw new Error(`unknown snapshot: ${id}`);
   }

@@ -60,6 +60,19 @@ describe("AgentDrawer", () => {
     expect(screen.getByRole("button", { name: "Menos viento" })).toHaveProperty("disabled", false);
   });
 
+  it("stays usable after the server refuses a message", async () => {
+    // A 409 (agent still busy) used to leave the drawer waiting forever with every button disabled.
+    const api = {
+      send: vi.fn().mockRejectedValue(new Error("el agente sigue trabajando")),
+      undo: vi.fn(),
+      approve: vi.fn(),
+    };
+    render(<AgentDrawer preset="rodada-con-musica" events={[]} history={[]} onClose={() => {}} {...api} />);
+    fireEvent.click(screen.getByRole("button", { name: "Más música" }));
+    await waitFor(() => expect(screen.getByText("el agente sigue trabajando")).toBeTruthy());
+    expect(screen.getByRole("button", { name: "Menos viento" })).toHaveProperty("disabled", false);
+  });
+
   it("offers ride prompts on a ride and sends the chip's text", () => {
     const api = setup([], "rodada-con-musica");
     expect(screen.queryByRole("button", { name: "Subtítulos más grandes" })).toBeNull();

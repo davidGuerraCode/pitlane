@@ -52,11 +52,15 @@ export function AgentDrawer({ preset, events, history, onClose, send, undo, appr
     const t = text.trim();
     if (!t || waiting) return;
     setError(null);
-    setSent((s) => [...s, { at: events.length, text: t }]);
+    const entry = { at: events.length, text: t };
+    setSent((s) => [...s, entry]);
     setDraft("");
     try {
       await send(t);
     } catch (err) {
+      // Refused (e.g. 409): the turn never started, so do not wait for its card.
+      setSent((s) => s.filter((x) => x !== entry));
+      setDraft(t);
       setError((err as Error).message);
     }
   }

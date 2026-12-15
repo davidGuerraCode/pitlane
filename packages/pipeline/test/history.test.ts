@@ -35,6 +35,17 @@ describe("decision snapshots", () => {
     expect((await listSnapshots(dir)).map((s) => s.label)).toEqual(["v1"]);
   });
 
+  it("keeps stage outputs produced after the snapshot (Deshacer during the first processing)", async () => {
+    // Deleting a transcript.json made since the snapshot would force a re-transcription of the whole clip.
+    const { dir } = await emptyProject();
+    const id = await snapshot(dir, "agent");
+    await writeFile(join(dir, "02_work", "transcript.json"), "{}");
+    await saveEdits(dir, edits);
+    expect(await diff(dir, id)).toEqual(["edits.json"]);
+    await restore(dir, id);
+    await expect(access(join(dir, "02_work", "transcript.json"))).resolves.toBeUndefined();
+  });
+
   it("refuses snapshot ids that point outside the history folder", async () => {
     const { dir } = await emptyProject();
     await expect(restore(dir, "../../01_raw")).rejects.toThrow(/snapshot/);
