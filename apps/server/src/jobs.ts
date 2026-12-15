@@ -82,7 +82,8 @@ export class ProjectJobs {
     };
   }
 
-  private emit(projectId: string, event: string, data: unknown) {
+  /** Publish an SSE event to everyone watching the project. */
+  emit(projectId: string, event: string, data: unknown) {
     this.events(projectId).emit("event", event, data);
   }
 

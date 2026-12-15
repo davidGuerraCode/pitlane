@@ -9,10 +9,10 @@ export const ORIGIN = "http://127.0.0.1:4310";
 export async function server(opts: Partial<Parameters<typeof createApp>[0]> = {}) {
   const workspace = await mkdtemp(join(tmpdir(), "pitlane-srv-"));
   await initWorkspace(workspace);
-  const { app, jobs, ready } = createApp({ workspace, ...opts });
+  const { app, jobs, agents, ready } = createApp({ workspace, ...opts });
   await ready;
   const req = (path: string, init: RequestInit = {}) => app.request(`${ORIGIN}${path}`, init);
   const json = (path: string, method: string, body: unknown) =>
     req(path, { method, headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify(body) });
-  return { workspace, app, jobs, req, json };
+  return { workspace, app, jobs, agents, req, json };
 }

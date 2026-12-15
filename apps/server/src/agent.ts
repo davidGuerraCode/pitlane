@@ -1,0 +1,191 @@
+import { spawn } from "node:child_process";
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { diff, readState, restore, snapshot, writeState } from "@pitlane/pipeline";
+import type { ProjectJobs } from "./jobs.ts";
+
+export type ResultCard = {
+  id: string;
+  snapshotId: string;
+  summary: string;
+  changed: string[];
+  run: "ok" | "failed" | "none";
+  error: string | null;
+  status: "pending" | "approved" | "undone";
+};
+
+export type AgentEvent =
+  | { type: "text"; text: string }
+  | { type: "tool"; name: string; input: unknown }
+  | { type: "card"; card: ResultCard }
+  | { type: "error"; message: string };
+
+const CLI = resolve(import.meta.dirname, "../../cli/src/main.ts");
+const NOT_INSTALLED = "No encuentro Claude Code (claude). Instálalo e inicia sesión.";
+/** What the agent may do without asking: edit decision files and run the pipeline CLI. */
+const ALLOWED_TOOLS = "Read,Edit,Write,Glob,Grep,Bash(pitlane run:*),Bash(pitlane status:*)";
+
+type StreamLine = {
+  type?: string;
+  session_id?: string;
+  result?: string;
+  message?: { content?: { type: string; text?: string; name?: string; input?: unknown }[] };
+};
+
+/** Runs Claude Code turns for projects: snapshot → agent edits decisions → re-run → result card. */
+export class Agents {
+  private running = new Map<string, Promise<ResultCard | null>>();
+  private shimDir: Promise<string> | null = null;
+  private workspace: string;
+  private jobs: ProjectJobs;
+  private claudeBin: string;
+
+  constructor(workspace: string, jobs: ProjectJobs, claudeBin = process.env.PITLANE_CLAUDE_BIN ?? "claude") {
+    this.workspace = workspace;
+    this.jobs = jobs;
+    this.claudeBin = claudeBin;
+  }
+
+  busy(projectId: string): boolean {
+    return this.running.has(projectId);
+  }
+
+  async idle(projectId: string): Promise<void> {
+    await this.running.get(projectId);
+  }
+
+  on(projectId: string, fn: (e: AgentEvent) => void): void {
+    this.jobs.events(projectId).on("event", (name: string, e: AgentEvent) => name === "agent" && fn(e));
+  }
+
+  turn(projectId: string, message: string): Promise<ResultCard | null> {
+    const existing = this.running.get(projectId);
+    if (existing) return existing;
+    const p = this.runTurn(projectId, message).finally(() => this.running.delete(projectId));
+    this.running.set(projectId, p);
+    return p;
+  }
+
+  private dir = (projectId: string) => join(this.workspace, "projects", projectId);
+  private cardsFile = (projectId: string) => join(this.dir(projectId), "02_work", "agent-cards.json");
+  private emit = (projectId: string, e: AgentEvent) => this.jobs.emit(projectId, "agent", e);
+
+  async cards(projectId: string): Promise<ResultCard[]> {
+    return JSON.parse(await readFile(this.cardsFile(projectId), "utf8").catch(() => "[]")) as ResultCard[];
+  }
+
+  private async saveCard(projectId: string, card: ResultCard): Promise<void> {
+    const cards = (await this.cards(projectId)).filter((c) => c.id !== card.id);
+    await writeFile(this.cardsFile(projectId), JSON.stringify([...cards, card], null, 2));
+  }
+
+  async setStatus(projectId: string, cardId: string, status: "approved" | "undone"): Promise<ResultCard | null> {
+    const card = (await this.cards(projectId)).find((c) => c.id === cardId);
+    if (!card) return null;
+    if (status === "undone") {
+      await restore(this.dir(projectId), card.snapshotId);
+      void this.jobs.enqueue(projectId, {});
+    }
+    const updated = { ...card, status };
+    await this.saveCard(projectId, updated);
+    return updated;
+  }
+
+  /** `pitlane` on PATH for the agent, bound to this workspace. */
+  private shim(): Promise<string> {
+    this.shimDir ??= (async () => {
+      const dir = await mkdtemp(join(tmpdir(), "pitlane-shim-"));
+      const bin = join(dir, "pitlane");
+      await writeFile(bin, `#!/bin/sh\nexec node "${CLI}" --workspace "${this.workspace}" "$@"\n`);
+      await chmod(bin, 0o755);
+      return dir;
+    })();
+    return this.shimDir;
+  }
+
+  private async runTurn(projectId: string, message: string): Promise<ResultCard | null> {
+    const dir = this.dir(projectId);
+    await mkdir(join(dir, "02_work"), { recursive: true });
+    const snapshotId = await snapshot(dir, "agent");
+    const { agentSessionId } = await readState(dir);
+    const args = [
+      "-p",
+      `Proyecto: projects/${projectId}\n${message}`,
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--permission-mode",
+      "acceptEdits",
+      "--allowedTools",
+      ALLOWED_TOOLS,
+      ...(agentSessionId ? ["--resume", agentSessionId] : []),
+    ];
+    const env = { ...process.env, PATH: `${await this.shim()}:${process.env.PATH ?? ""}` };
+
+    let summary = "";
+    let sessionId: string | null = null;
+    const exit = await new Promise<{ code: number | null; error?: NodeJS.ErrnoException; stderr: string }>((done) => {
+      const child = spawn(this.claudeBin, args, { cwd: this.workspace, env, stdio: ["ignore", "pipe", "pipe"] });
+      let stderr = "";
+      child.stderr.on("data", (d: Buffer) => {
+        stderr = (stderr + d.toString()).slice(-4000);
+      });
+      child.on("error", (error: NodeJS.ErrnoException) => done({ code: null, error, stderr }));
+      createInterface({ input: child.stdout }).on("line", (line) => {
+        let msg: StreamLine;
+        try {
+          msg = JSON.parse(line) as StreamLine;
+        } catch {
+          return;
+        }
+        if (msg.session_id) sessionId = msg.session_id;
+        if (msg.type === "assistant") {
+          for (const block of msg.message?.content ?? []) {
+            if (block.type === "text" && block.text) this.emit(projectId, { type: "text", text: block.text });
+            if (block.type === "tool_use")
+              this.emit(projectId, { type: "tool", name: block.name ?? "?", input: block.input });
+          }
+        }
+        if (msg.type === "result" && typeof msg.result === "string") summary = msg.result;
+      });
+      child.on("close", (code) => done({ code, stderr }));
+    });
+
+    if (exit.error) {
+      const message = exit.error.code === "ENOENT" ? NOT_INSTALLED : exit.error.message;
+      this.emit(projectId, { type: "error", message });
+      return null;
+    }
+    if (sessionId) await writeState(dir, { ...(await readState(dir)), agentSessionId: sessionId });
+    if (exit.code !== 0 && !summary) {
+      this.emit(projectId, {
+        type: "error",
+        message: `Claude Code terminó con código ${exit.code}: ${exit.stderr.trim()}`,
+      });
+    }
+
+    const changed = await diff(dir, snapshotId);
+    let run: ResultCard["run"] = "none";
+    let error: string | null = null;
+    if (changed.length > 0) {
+      await this.jobs.enqueue(projectId, {});
+      const failed = Object.values((await readState(dir)).stages).find((s) => s.status === "failed");
+      run = failed ? "failed" : "ok";
+      error = failed?.error ?? null;
+    }
+    const card: ResultCard = {
+      id: snapshotId,
+      snapshotId,
+      summary,
+      changed,
+      run,
+      error,
+      status: "pending",
+    };
+    await this.saveCard(projectId, card);
+    this.emit(projectId, { type: "card", card });
+    return card;
+  }
+}
