@@ -1,14 +1,56 @@
 @import "tailwindcss";
 @plugin "daisyui" {
-  themes: luxury --default;
+  themes: false;
+}
+
+/* Night Session: neutral slate surfaces (no tint on the footage), off-white text, one teal accent. */
+@plugin "daisyui/theme" {
+  name: "pitlane";
+  default: true;
+  color-scheme: dark;
+  --color-base-100: #0b0f14;
+  --color-base-200: #121922;
+  --color-base-300: #1f2937;
+  --color-base-content: #e6edf3;
+  --color-primary: #2dd4bf;
+  --color-primary-content: #042f2e;
+  --color-secondary: #a78bfa;
+  --color-secondary-content: #1e1040;
+  --color-accent: #f472b6;
+  --color-accent-content: #3b0720;
+  --color-neutral: #1f2937;
+  --color-neutral-content: #e6edf3;
+  --color-info: #60a5fa;
+  --color-info-content: #06121f;
+  --color-success: #4ade80;
+  --color-success-content: #052e14;
+  --color-warning: #fbbf24;
+  --color-warning-content: #2a1a00;
+  --color-error: #f87171;
+  --color-error-content: #2b0606;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.75rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
 }
 
 body {
   font:
-    14px / 1.45 ui-sans-serif,
+    14px / 1.5 ui-sans-serif,
     -apple-system,
     "SF Pro Text",
     Inter,
     system-ui,
     sans-serif;
+  font-feature-settings: "tnum";
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Section label: small caps-style heading used across panels. */
+.section-label {
+  @apply text-xs font-semibold tracking-wider text-base-content/60 uppercase;
 }

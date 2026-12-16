@@ -1,6 +1,6 @@
 /** Before/after of the colour grade on the clip's thumbnail (left: original, right: with LUT). */
 export function LutCompare({ compareUrl, skipReason }: { compareUrl: string; skipReason: string | null }) {
-  if (skipReason) return <p className="text-sm opacity-60">sin LUT: {skipReason}</p>;
+  if (skipReason) return <p className="text-xs text-base-content/50">Color: {skipReason}</p>;
   return (
     <figure className="relative">
       <img src={compareUrl} alt="Original a la izquierda, con LUT a la derecha" className="w-full rounded-box" />

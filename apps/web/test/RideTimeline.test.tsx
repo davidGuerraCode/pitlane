@@ -30,7 +30,7 @@ describe("RideTimeline", () => {
 describe("LutCompare", () => {
   it("says why there is no grade instead of showing a stale comparison", () => {
     render(<LutCompare compareUrl="/c.jpg" skipReason="sin LUT que aplicar" />);
-    expect(screen.getByText("sin LUT: sin LUT que aplicar")).toBeTruthy();
+    expect(screen.getByText("Color: sin LUT que aplicar")).toBeTruthy();
     expect(screen.queryByRole("img")).toBeNull();
   });
 });

@@ -14,40 +14,66 @@ const LABELS: Record<StageName, string> = {
   render: "Render",
 };
 
-function badge(s: StageView): { icon: string; cls: string; note: string | null } {
-  if (s.status === "running") return { icon: "", cls: "badge-info", note: null };
-  if (s.status === "failed") return { icon: "✗", cls: "badge-error", note: null };
-  if (s.status === "pending") return { icon: "·", cls: "badge-ghost", note: null };
-  if (!s.current) return { icon: "!", cls: "badge-warning", note: "desactualizada" };
-  if (s.status === "skipped") return { icon: "↷", cls: "badge-ghost", note: null };
-  return { icon: "✓", cls: "badge-success", note: null };
+type Look = { dot: string; label: string | null; dim: boolean };
+
+function look(s: StageView): Look {
+  if (s.status === "running") return { dot: "", label: "en curso", dim: false };
+  if (s.status === "failed") return { dot: "bg-error", label: "falló", dim: false };
+  if (s.status === "pending") return { dot: "bg-base-content/30", label: null, dim: true };
+  if (!s.current) return { dot: "bg-warning", label: "desactualizada", dim: false };
+  if (s.status === "skipped") return { dot: "bg-base-content/30", label: "omitida", dim: true };
+  return { dot: "bg-success", label: null, dim: false };
 }
 
-/** Compact strip of pipeline stages: state, staleness and a per-stage re-run. */
-export function StageRail({ status, onRun }: { status: StageView[]; onRun: (stage: string) => void }) {
+/** Stages that a plain re-run would bring up to date. Pending ones wait on something else (e.g. approval). */
+const needsRun = (s: StageView) => s.status === "failed" || (s.status !== "pending" && !s.current);
+
+/** Compact strip of pipeline stages: a coloured dot per state, a per-stage re-run on hover, one Re-procesar. */
+export function StageRail({
+  status,
+  onRun,
+  onRunAll,
+}: {
+  status: StageView[];
+  onRun: (stage: string) => void;
+  onRunAll: () => void;
+}) {
   return (
-    <ol className="flex flex-wrap items-center gap-2">
-      {status.map((s) => {
-        const b = badge(s);
-        const title = [s.skipReason, s.error].filter(Boolean).join(" — ") || s.status;
-        return (
-          <li key={s.name} data-testid={`stage-${s.name}`} title={title} className="flex items-center gap-1">
-            <span className={`badge badge-sm ${b.cls} gap-1`}>
-              {s.status === "running" ? <span className="loading loading-spinner loading-xs" /> : b.icon}
-              {LABELS[s.name as StageName] ?? s.name}
-              {b.note && <span className="text-[10px] opacity-80">{b.note}</span>}
-            </span>
-            <button
-              type="button"
-              className="btn btn-ghost btn-xs px-1"
-              aria-label={`re-ejecutar ${s.name}`}
-              onClick={() => onRun(s.name)}
-            >
-              ↻
-            </button>
-          </li>
-        );
-      })}
-    </ol>
+    <div className="flex min-w-0 items-center gap-2">
+      <ol className="flex flex-wrap items-center gap-1">
+        {status.map((s) => {
+          const l = look(s);
+          const title = [l.label, s.skipReason, s.error].filter(Boolean).join(" — ") || "lista";
+          return (
+            <li key={s.name} data-testid={`stage-${s.name}`} title={title} className="group flex items-center">
+              <span
+                className={`badge badge-sm gap-1.5 border-base-300 bg-base-200 ${l.dim ? "text-base-content/50" : ""} ${s.status === "failed" ? "border-error/60" : ""}`}
+              >
+                {s.status === "running" ? (
+                  <span className="loading loading-spinner loading-xs text-info" />
+                ) : (
+                  <span className={`size-1.5 rounded-full ${l.dot}`} />
+                )}
+                {LABELS[s.name as StageName] ?? s.name}
+                {l.label === "desactualizada" && <span className="text-[10px] text-warning">{l.label}</span>}
+              </span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs px-1 opacity-0 transition-opacity group-hover:opacity-70 focus-visible:opacity-100"
+                aria-label={`re-ejecutar ${s.name}`}
+                onClick={() => onRun(s.name)}
+              >
+                ↻
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {status.some(needsRun) && (
+        <button type="button" className="btn btn-xs btn-soft btn-warning" onClick={onRunAll}>
+          Re-procesar
+        </button>
+      )}
+    </div>
   );
 }

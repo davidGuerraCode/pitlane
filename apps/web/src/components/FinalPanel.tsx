@@ -47,7 +47,7 @@ export function FinalPanel({
     : [];
   return (
     <div className="space-y-3">
-      <h3 className="font-semibold">Final</h3>
+      <h3 className="section-label">Final</h3>
       <div className="grid grid-cols-2 gap-2">
         {/* biome-ignore lint/a11y/useMediaCaption: captions are burned in */}
         <video

@@ -31,6 +31,17 @@ describe("waveform", () => {
     expect(exec.mock.calls[0]![1]).toContain(join(s.dir, "02_work", "audio.wav"));
   });
 
+  it("redraws a waveform cached before the colour changed instead of serving the old picture", async () => {
+    // Projects from before the Night Session theme have a gold waveform.png in 02_work.
+    const exec = vi.fn(async (_cmd: string, args: string[]) => writeFile(args.at(-1)!, "NEW"));
+    const s = await project(exec);
+    await writeFile(join(s.dir, "02_work", "audio.wav"), "wav");
+    await new Promise((r) => setTimeout(r, 20));
+    await writeFile(join(s.dir, "02_work", "waveform.png"), "OLD-GOLD");
+    expect(await (await s.req(`/api/projects/${s.id}/waveform.png`)).text()).toBe("NEW");
+    expect(exec.mock.calls[0]![1].join(" ")).toContain("colors=#2dd4bf");
+  });
+
   it("answers 404 before ingest has produced audio", async () => {
     const s = await project(vi.fn());
     expect((await s.req(`/api/projects/${s.id}/waveform.png`)).status).toBe(404);

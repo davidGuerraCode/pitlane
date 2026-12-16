@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { createProject, getProjects, importClip, type ProjectSummary, run } from "../api.ts";
+import { EmptyState } from "../components/EmptyState.tsx";
+import { Logo } from "../components/Logo.tsx";
 
 const PRESETS = [
   ["reel-hablado", "Reel hablado"],
@@ -46,8 +48,13 @@ export function Projects() {
 
   return (
     <main className="mx-auto max-w-3xl space-y-8 p-8">
-      <h1 className="text-3xl font-bold">Pitlane</h1>
-      <form onSubmit={create} className="card bg-base-200">
+      <header className="flex items-baseline gap-3">
+        <h1 className="text-3xl">
+          <Logo />
+        </h1>
+        <span className="text-sm text-base-content/60">tus reels, de la rodada al post</span>
+      </header>
+      <form onSubmit={create} className="card border border-base-300 bg-base-200">
         <div className="card-body gap-3">
           <h2 className="card-title">Nuevo proyecto</h2>
           <input
@@ -88,12 +95,15 @@ export function Projects() {
       <ul className="space-y-2">
         {parents.map((p) => (
           <li key={p.id} className="space-y-1">
-            <a href={`/p/${encodeURIComponent(p.id)}`} className="card bg-base-200 hover:bg-base-300">
+            <a
+              href={`/p/${encodeURIComponent(p.id)}`}
+              className="card border border-base-300 bg-base-200 transition-colors hover:border-primary/50"
+            >
               <div className="card-body flex-row items-center justify-between py-4">
                 <span className="font-semibold">{p.title}</span>
                 <span className="flex gap-2">
                   {!p.hasVideo && <span className="badge badge-ghost">idea</span>}
-                  <span className="badge badge-outline">{p.preset}</span>
+                  <span className="badge badge-soft">{PRESETS.find(([v]) => v === p.preset)?.[1] ?? p.preset}</span>
                 </span>
               </div>
             </a>
@@ -101,7 +111,7 @@ export function Projects() {
               <a
                 key={c.id}
                 href={`/p/${encodeURIComponent(c.id)}`}
-                className="card ml-8 bg-base-200/60 hover:bg-base-300"
+                className="card ml-8 border border-base-300 bg-base-200/60 transition-colors hover:border-primary/50"
               >
                 <div className="card-body gap-0 py-2">
                   <span className="text-sm font-semibold">
@@ -115,6 +125,9 @@ export function Projects() {
           </li>
         ))}
       </ul>
+      {parents.length === 0 && (
+        <EmptyState icon="▶" title="Aún no hay proyectos. Crea uno arriba con la ruta de tu video." />
+      )}
     </main>
   );
 }

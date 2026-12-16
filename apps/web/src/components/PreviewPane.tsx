@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { approve, fileUrl, openFolder, type ProjectView, render, restoreSnapshot, run } from "../api.ts";
+import { EmptyState } from "./EmptyState.tsx";
 
 const LivePlayer = lazy(() => import("./LivePlayer.tsx"));
 
@@ -67,7 +68,7 @@ export function PreviewPane({
             <p className="mt-1 text-xs opacity-60">Vista rápida del proxy: sin LUT ni mezcla final.</p>
           </div>
         ) : (
-          <p className="text-sm opacity-60">Importa un clip y espera a la ingesta para ver la vista previa.</p>
+          <EmptyState icon="▶" title="Importa un clip y espera a la ingesta para ver la vista previa." />
         ))}
 
       {tab === "review" && (

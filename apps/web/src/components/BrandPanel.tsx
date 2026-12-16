@@ -33,12 +33,12 @@ export function BrandPanel({ onChanged }: { onChanged: () => void }) {
   const { vocabulary } = view.brand;
 
   return (
-    <div className="space-y-6 text-sm">
-      <h2 className="font-semibold">Brand Kit</h2>
+    <div className="space-y-4 text-sm">
+      <h2 className="text-lg font-bold">Brand Kit</h2>
       {error && <p className="text-error">{error}</p>}
 
-      <section className="space-y-2">
-        <h3 className="text-xs uppercase opacity-60">Vocabulario</h3>
+      <section className="space-y-3 rounded-box border border-base-300 bg-base-200 p-4">
+        <h3 className="section-label">Vocabulario</h3>
         <div className="flex flex-wrap gap-1">
           {vocabulary.map((w) => (
             <span key={w} className="badge badge-outline gap-1">
@@ -70,8 +70,8 @@ export function BrandPanel({ onChanged }: { onChanged: () => void }) {
         </form>
       </section>
 
-      <section className="space-y-2">
-        <h3 className="text-xs uppercase opacity-60">Subtítulos</h3>
+      <section className="space-y-3 rounded-box border border-base-300 bg-base-200 p-4">
+        <h3 className="section-label">Subtítulos</h3>
         <NumberField
           label="Tamaño"
           value={view.captionStyle.fontSize}
@@ -110,7 +110,8 @@ export function BrandPanel({ onChanged }: { onChanged: () => void }) {
         />
       </section>
 
-      <section className="space-y-2">
+      <section className="space-y-3 rounded-box border border-base-300 bg-base-200 p-4">
+        <h3 className="section-label">Color y música</h3>
         <FileSelect
           label="LUT creativo"
           kind="lut"
@@ -130,7 +131,9 @@ export function BrandPanel({ onChanged }: { onChanged: () => void }) {
           onError={setError}
         />
       </section>
-      <p className="text-xs opacity-60">Los cambios marcan etapas desactualizadas; re-ejecútalas cuando quieras.</p>
+      <p className="text-xs text-base-content/50">
+        Los cambios marcan etapas desactualizadas; pulsa Re-procesar cuando quieras.
+      </p>
     </div>
   );
 }

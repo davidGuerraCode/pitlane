@@ -23,7 +23,7 @@ Local-first reel production pipeline. Spec: `docs/PRD.md`. Current phase plan: `
 - `pnpm test:e2e` — full CLI flow on the synthetic fixture, and the Fase 2 exit flow on a generated 20-minute ride (`scripts/make-long-ride.sh`, cached via `PITLANE_FIXTURE_CACHE`) (macOS).
 - `uv run --project workers ruff check workers && uv run --project workers ruff format --check workers && uv run --project workers pytest -q -m "not media" workers/tests` (`-m media`: worker tests that need ffmpeg, macOS)
 
-CI (`.github/workflows/ci.yml`): Linux jobs run lint/typecheck/unit and the Python checks; a macOS job runs media + e2e.
+CI (`.github/workflows/ci.yml`): Linux jobs run lint/typecheck/unit and the Python checks; a macOS job runs media + the CLI e2e, skipped on PRs that only touch `apps/web/`, docs or Markdown. The ~19-minute Fase 2 exit flow (`fase2.e2e.test.ts`) runs on pushes to main, weekly, on demand, or on a PR labelled `full-e2e`.
 A new test that shells out to ffmpeg/say/mlx/Remotion belongs in a `*.media.test.ts` file.
 
 ## Rules

@@ -2,8 +2,11 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
+  schedule:
+    - cron: "0 5 * * 1" # Mondays: the long Fase 2 exit flow even when nothing was merged
   workflow_dispatch:
 
 permissions:
@@ -46,12 +49,72 @@ jobs:
       - run: uv run --project workers ruff format --check workers
       - run: uv run --project workers pytest -q -m "not media" workers/tests
 
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      media: ${{ steps.diff.outputs.media }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        # macOS checks only matter when something besides the web UI or docs changed.
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "media=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          files=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "$files"
+          if echo "$files" | grep -qvE '^(apps/web/|docs/|\.lavish/)|\.md$'; then media=true; else media=false; fi
+          echo "media=$media" >> "$GITHUB_OUTPUT"
+
   media:
     name: Media + end-to-end (macOS)
-    needs: [node, python]
+    needs: [node, python, changes]
+    if: needs.changes.outputs.media == 'true'
     # Apple Silicon: `say` builds the fixture, VideoToolbox encodes proxies/previews, mlx-whisper transcribes.
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 30
+    env:
+      PITLANE_WHISPER_MODEL: mlx-community/whisper-base-mlx
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - name: Install ffmpeg and auto-editor
+        run: |
+          brew install ffmpeg
+          uv tool install auto-editor==31.12.0
+          ffmpeg -version | head -1
+          auto-editor --version
+      - name: Spanish voices available to `say`
+        run: say -v '?' | grep -E ' es_(MX|ES|US) ' || echo "no Spanish voices"
+      - name: Cache Whisper model
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ env.PITLANE_WHISPER_MODEL }}
+      - run: pnpm install --frozen-lockfile
+      - run: uv sync --project workers --locked
+      - run: uv run --project workers pytest -q -m media workers/tests
+      - run: pnpm test:media
+      - name: CLI end to end (synthetic fixture)
+        run: pnpm vitest run --project e2e apps/cli/test/cli.e2e.test.ts
+
+  exit-flow:
+    name: Fase 2 exit flow, 20-minute ride (macOS)
+    needs: [node, python]
+    # ~19 min: runs on main, weekly, on demand, or on a PR labelled full-e2e — not on every PR push.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-e2e')
+    runs-on: macos-15
+    timeout-minutes: 45
     env:
       PITLANE_WHISPER_MODEL: mlx-community/whisper-base-mlx
       PITLANE_FIXTURE_CACHE: ${{ github.workspace }}/.fixture-cache
@@ -87,6 +150,4 @@ jobs:
           key: long-ride-${{ hashFiles('scripts/make-long-ride.sh') }}
       - run: pnpm install --frozen-lockfile
       - run: uv sync --project workers --locked
-      - run: uv run --project workers pytest -q -m media workers/tests
-      - run: pnpm test:media
-      - run: pnpm test:e2e
+      - run: pnpm vitest run --project e2e apps/cli/test/fase2.e2e.test.ts
