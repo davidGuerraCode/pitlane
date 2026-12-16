@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -73,8 +74,12 @@ describe("agent turn", () => {
     const [argv] = await s.argv();
     expect(argv).not.toContain("acceptEdits");
     const allowed = argv![argv!.indexOf("--allowedTools") + 1]!.split(",");
-    expect(allowed).toContain(`Edit(projects/${s.id}/02_work/edits.json)`);
-    expect(allowed).toContain("Edit(brand-kit/caption-styles/**)");
+    // Absolute (//path) rules: a relative rule stops matching once Claude runs `cd` (seen with real Claude Code).
+    const ws = realpathSync(s.workspace);
+    expect(allowed).toContain(`Edit(/${ws}/projects/${s.id}/02_work/edits.json)`);
+    expect(allowed).toContain(`Edit(/${ws}/brand-kit/caption-styles/**)`);
+    expect(allowed).toContain(`Read(/${ws}/projects/${s.id}/**)`);
+    expect(allowed.filter((t) => /^(Edit|Write|Read)\((?!\/\/)/.test(t))).toEqual([]);
     expect(allowed.filter((t) => /^(Edit|Write|Read)$/.test(t))).toEqual([]);
     expect(allowed.some((t) => t.startsWith("Write(") && t.includes("01_raw"))).toBe(false);
     // Pitlane re-runs after the turn; an agent-started run doubles the wait and can force unrelated stages.

@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -28,31 +29,38 @@ const NOT_INSTALLED = "No encuentro Claude Code (claude). Instálalo e inicia se
 /** Never, whatever other settings say: Pitlane re-runs after the turn, and nothing leaves the machine. */
 const DENIED_TOOLS = ["Bash(pitlane run:*)", "WebFetch", "WebSearch"].join(",");
 
+/**
+ * A file permission rule for a workspace path. Absolute (`//abs/path`): Claude Code matches a relative rule
+ * against its current directory, so after a `cd projects/<id>` it stopped matching and writes were refused.
+ * `Edit(...)` rules cover Write too. The workspace is resolved (e.g. /tmp → /private/tmp) as Claude resolves files.
+ */
+export function rule(tool: "Read" | "Edit", workspace: string, rel: string): string {
+  return `${tool}(/${join(realpathSync(workspace), rel)})`;
+}
+
 /** What every turn may read: this project, the Brand Kit and the workspace's agent context. */
-export function readTools(projectId: string): string[] {
+export function readTools(workspace: string, projectId: string): string[] {
   return [
-    `Read(projects/${projectId}/**)`,
-    "Read(brand-kit/**)",
-    "Read(CLAUDE.md)",
-    "Read(.claude/skills/**)",
+    rule("Read", workspace, `projects/${projectId}/**`),
+    rule("Read", workspace, "brand-kit/**"),
+    rule("Read", workspace, "CLAUDE.md"),
+    rule("Read", workspace, ".claude/skills/**"),
     "Glob",
     "Grep",
   ];
 }
 
 /**
- * Everything the chat agent may do; in `-p` mode anything else is denied. Paths are relative to the workspace
- * (cwd). No blanket Edit/Write and no acceptEdits: the agent must not touch 01_raw, other projects or anything
- * that runs.
+ * Everything the chat agent may do; in `-p` mode anything else is denied. No blanket Edit/Write and no
+ * acceptEdits: the agent must not touch 01_raw, other projects or anything that runs.
  */
-export function allowedTools(projectId: string): string {
+export function allowedTools(workspace: string, projectId: string): string {
   const p = `projects/${projectId}`;
   return [
-    ...readTools(projectId),
-    `Edit(${p}/02_work/edits.json)`,
-    `Write(${p}/02_work/edits.json)`,
-    "Edit(brand-kit/brand.yaml)",
-    "Edit(brand-kit/caption-styles/**)",
+    ...readTools(workspace, projectId),
+    rule("Edit", workspace, `${p}/02_work/edits.json`),
+    rule("Edit", workspace, "brand-kit/brand.yaml"),
+    rule("Edit", workspace, "brand-kit/caption-styles/**"),
     `Bash(pitlane set ${projectId}:*)`,
     `Bash(pitlane set ${p}:*)`,
     `Bash(pitlane status ${projectId}:*)`,
@@ -113,7 +121,7 @@ export class Agents {
   turn(projectId: string, message: string): Promise<ResultCard | null> {
     return this.start(projectId, {
       prompt: message,
-      tools: allowedTools(projectId),
+      tools: allowedTools(this.workspace, projectId),
       resume: true,
       brandKit: true,
       rerun: true,

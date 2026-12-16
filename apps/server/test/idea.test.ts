@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -39,10 +40,7 @@ describe("script task", () => {
     expect(card.run).toBe("none");
     const argv = (await s.argv()).at(-1)!;
     const writable = argv[argv.indexOf("--allowedTools") + 1]!.split(",").filter((t) => /^(Edit|Write)\(/.test(t));
-    expect(writable.sort()).toEqual([
-      `Edit(projects/${s.id}/00_idea/guion.md)`,
-      `Write(projects/${s.id}/00_idea/guion.md)`,
-    ]);
+    expect(writable).toEqual([`Edit(/${realpathSync(s.project)}/00_idea/guion.md)`]);
     await s.json(`/api/projects/${s.id}/cards/${card.id}/undo`, "POST", {});
     expect(await readFile(ideaPath(s, "guion.md"), "utf8")).toBe("guion v1");
   });

@@ -13,7 +13,7 @@ import {
   writeFinalTexts,
 } from "@pitlane/pipeline";
 import type { z } from "zod";
-import { readTools, type TurnSpec } from "./agent.ts";
+import { readTools, rule, type TurnSpec } from "./agent.ts";
 
 export type TaskKind = "highlights" | "idea-script" | "idea-shotlist" | "story" | "copy";
 
@@ -24,9 +24,8 @@ export function schemaError(error: z.ZodError): string {
 }
 
 /** Edit/Write of exactly one file of the project. */
-const writeOnly = (projectId: string, file: string) => [
-  `Edit(projects/${projectId}/${file})`,
-  `Write(projects/${projectId}/${file})`,
+const writeOnly = (workspace: string, projectId: string, file: string) => [
+  rule("Edit", workspace, `projects/${projectId}/${file}`),
 ];
 
 /** The file Claude wrote, parsed with its schema, or the reason it cannot be used. */
@@ -70,10 +69,10 @@ async function checkCopy(projectDir: string): Promise<string | null> {
 const seconds = (ranges: { start: number; end: number }[]) => ranges.map((r) => `${r.start}–${r.end} s`).join(", ");
 
 /** A task that writes one markdown file and needs no check. */
-function writeTask(projectId: string, file: string, prompt: string): TurnSpec {
+function writeTask(workspace: string, projectId: string, file: string, prompt: string): TurnSpec {
   return {
     prompt,
-    tools: [...readTools(projectId), ...writeOnly(projectId, file)].join(","),
+    tools: [...readTools(workspace, projectId), ...writeOnly(workspace, projectId, file)].join(","),
     resume: false,
     brandKit: false,
     rerun: false,
@@ -85,11 +84,15 @@ export async function taskSpec(kind: TaskKind, projectId: string, workspace: str
   switch (kind) {
     case "copy": {
       const { clip } = await readState(dir);
-      const parentRead = clip ? [`Read(projects/${clip.parentId}/**)`] : [];
+      const parentRead = clip ? [rule("Read", workspace, `projects/${clip.parentId}/**`)] : [];
       return {
         prompt:
           "Escribe el copy para Instagram Reels, TikTok y YouTube Shorts en 02_work/copy.json siguiendo la skill copy. No ejecutes nada: Pitlane valida y muestra el resultado.",
-        tools: [...readTools(projectId), ...parentRead, ...writeOnly(projectId, "02_work/copy.json")].join(","),
+        tools: [
+          ...readTools(workspace, projectId),
+          ...parentRead,
+          ...writeOnly(workspace, projectId, "02_work/copy.json"),
+        ].join(","),
         resume: false,
         brandKit: false,
         rerun: false,
@@ -99,10 +102,14 @@ export async function taskSpec(kind: TaskKind, projectId: string, workspace: str
     }
     case "story": {
       const { clip } = await readState(dir);
-      const parentRead = clip ? [`Read(projects/${clip.parentId}/02_work/**)`] : [];
+      const parentRead = clip ? [rule("Read", workspace, `projects/${clip.parentId}/02_work/**`)] : [];
       return {
         prompt: `Propón una historia para este video y escríbela en 02_work/story.json siguiendo la skill story. Usa solo estos tramos del video: ${seconds(await footage(dir))}.${clip ? ` Es un clip de projects/${clip.parentId}: sus señales y candidatos están en su 02_work.` : ""} No ejecutes nada: Pitlane valida y muestra el resultado.`,
-        tools: [...readTools(projectId), ...parentRead, ...writeOnly(projectId, "02_work/story.json")].join(","),
+        tools: [
+          ...readTools(workspace, projectId),
+          ...parentRead,
+          ...writeOnly(workspace, projectId, "02_work/story.json"),
+        ].join(","),
         resume: false,
         brandKit: false,
         rerun: false,
@@ -112,12 +119,14 @@ export async function taskSpec(kind: TaskKind, projectId: string, workspace: str
     }
     case "idea-script":
       return writeTask(
+        workspace,
         projectId,
         "00_idea/guion.md",
         "Escribe el guion del video en 00_idea/guion.md a partir de 00_idea/brief.md, siguiendo la skill idea.",
       );
     case "idea-shotlist":
       return writeTask(
+        workspace,
         projectId,
         "00_idea/shotlist.md",
         "Escribe la lista de tomas en 00_idea/shotlist.md a partir de 00_idea/guion.md, siguiendo la skill idea.",
@@ -128,7 +137,9 @@ export async function taskSpec(kind: TaskKind, projectId: string, workspace: str
       const count = n < 3 ? `los ${n} momentos` : `entre 3 y ${Math.min(5, n)} momentos`;
       return {
         prompt: `Elige ${count} de 02_work/candidates.json para clips y escribe 02_work/highlights.json siguiendo la skill highlights. No ejecutes nada: Pitlane valida y muestra el resultado.`,
-        tools: [...readTools(projectId), ...writeOnly(projectId, "02_work/highlights.json")].join(","),
+        tools: [...readTools(workspace, projectId), ...writeOnly(workspace, projectId, "02_work/highlights.json")].join(
+          ",",
+        ),
         resume: false,
         brandKit: false,
         rerun: false,

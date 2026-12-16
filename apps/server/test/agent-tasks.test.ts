@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -73,10 +74,8 @@ describe("highlights task", () => {
     const argv = (await s.argv()).at(-1)!;
     const allowed = argv[argv.indexOf("--allowedTools") + 1]!.split(",");
     const writable = allowed.filter((t) => /^(Edit|Write)\(/.test(t));
-    expect(writable.sort()).toEqual([
-      `Edit(projects/${s.id}/02_work/highlights.json)`,
-      `Write(projects/${s.id}/02_work/highlights.json)`,
-    ]);
+    // Absolute (//path) rules: a relative rule stops matching once Claude runs `cd` (seen with real Claude Code).
+    expect(writable).toEqual([`Edit(/${realpathSync(s.project)}/02_work/highlights.json)`]);
     expect(allowed.some((t) => t.startsWith("Bash("))).toBe(false);
     expect(argv).not.toContain("--resume");
     const state = await readFile(join(s.project, "project.yaml"), "utf8");
