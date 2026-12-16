@@ -33,6 +33,9 @@ const WEB_TYPES: Record<string, string> = {
 };
 
 /** Serve `file` with HTTP Range support (video seeking). */
+/** The UI accent (Night Session teal). */
+const WAVE_COLOR = "#2dd4bf";
+
 export async function sendFile(
   file: string,
   range: string | undefined,
@@ -81,7 +84,8 @@ export function waveformRoutes(workspace: string, exec: Exec) {
     const dir = await projectDirOf(workspace, c.req.param("id"));
     if (!dir) return c.text("not found", 404);
     const wav = join(dir, "02_work", "audio.wav");
-    const png = join(dir, "02_work", "waveform.png");
+    // Named by colour: a theme change redraws instead of serving the old cached picture.
+    const png = join(dir, "02_work", `waveform-${WAVE_COLOR.slice(1)}.png`);
     const wavTime = await mtime(wav);
     const pngTime = await mtime(png);
     if (pngTime === null || (wavTime !== null && wavTime > pngTime)) {
@@ -96,7 +100,7 @@ export function waveformRoutes(workspace: string, exec: Exec) {
           "-i",
           wav,
           "-filter_complex",
-          "showwavespic=s=1600x160:colors=#d4af37",
+          `showwavespic=s=1600x160:colors=${WAVE_COLOR}`,
           "-frames:v",
           "1",
           tmp,

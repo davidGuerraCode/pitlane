@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createClips, fallbackHighlights, getHighlights, pickHighlights, putHighlights } from "../api.ts";
 import { playhead, usePlayhead } from "../playhead.ts";
 import { type AgentResult, TaskNote, useAgentTask } from "./AgentTask.tsx";
+import { EmptyState } from "./EmptyState.tsx";
 
 const HOOK_MAX = 90;
 const TITLE_MAX = 60;
@@ -100,7 +101,7 @@ export function HighlightsPanel({
         <h2 className="text-lg font-bold">Momentos</h2>
         <button
           type="button"
-          className="btn btn-sm btn-primary ml-auto"
+          className="btn btn-sm btn-soft btn-primary ml-auto"
           disabled={busy || task.waiting || !candidates}
           onClick={() => task.start(() => pickHighlights(id))}
         >
@@ -155,7 +156,7 @@ export function HighlightsPanel({
         )}
       </button>
 
-      {!draft && <p className="text-sm opacity-60">Elige los momentos con Claude o usa los mejores candidatos.</p>}
+      {!draft && <EmptyState icon="✦" title="Elige los momentos con Claude o usa los mejores candidatos." />}
       {draft && (
         <ol className="space-y-3">
           {draft.picks.map((p, i) => (
@@ -250,7 +251,7 @@ export function HighlightsPanel({
           </button>
           <button
             type="button"
-            className="btn btn-sm btn-secondary"
+            className="btn btn-sm btn-outline btn-primary"
             disabled={busy || !draft.approved || dirty}
             onClick={() =>
               act(

@@ -21,7 +21,7 @@ export function MagicChips({
   return (
     <div className="flex flex-wrap gap-2">
       {(CHIPS[preset] ?? []).map((c) => (
-        <button key={c} type="button" className="btn btn-xs btn-outline" disabled={disabled} onClick={() => onPick(c)}>
+        <button key={c} type="button" className="btn btn-xs btn-soft" disabled={disabled} onClick={() => onPick(c)}>
           {c}
         </button>
       ))}

@@ -24,6 +24,7 @@ describe("StageRail", () => {
           view("color", { status: "skipped", skipReason: "sin LUT que aplicar" }),
         ]}
         onRun={onRun}
+        onRunAll={() => {}}
       />,
     );
     expect(screen.getAllByText("desactualizada")).toHaveLength(1);
@@ -38,9 +39,40 @@ describe("StageRail", () => {
       <StageRail
         status={[view("audio", { status: "failed", current: false, error: "music file not found" })]}
         onRun={() => {}}
+        onRunAll={() => {}}
       />,
     );
     expect(screen.getByTestId("stage-audio").getAttribute("title")).toContain("music file not found");
     expect(screen.queryByText("desactualizada")).toBeNull();
+  });
+
+  it("offers one Re-procesar for stale or failed stages, and none when all is current", () => {
+    // The user should not have to find which ↻ to press: one button brings everything up to date.
+    const onRunAll = vi.fn();
+    const { rerender } = render(
+      <StageRail
+        status={[view("ingest"), view("captions", { current: false })]}
+        onRun={() => {}}
+        onRunAll={onRunAll}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Re-procesar" }));
+    expect(onRunAll).toHaveBeenCalledOnce();
+    rerender(
+      <StageRail
+        status={[view("ingest"), view("audio", { status: "failed", current: false, error: "x" })]}
+        onRun={() => {}}
+        onRunAll={onRunAll}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Re-procesar" })).toBeTruthy();
+    rerender(
+      <StageRail
+        status={[view("ingest"), view("color", { status: "skipped", skipReason: "sin LUT" })]}
+        onRun={() => {}}
+        onRunAll={onRunAll}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Re-procesar" })).toBeNull();
   });
 });

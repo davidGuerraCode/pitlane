@@ -10,7 +10,7 @@ function Doc({ label, text, save }: { label: string; text: string; save: (md: st
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   return (
-    <section className="card bg-base-200">
+    <section className="card border border-base-300 bg-base-200">
       <div className="card-body gap-2 p-4">
         <div className="flex items-center gap-2">
           <h3 className="font-semibold">{label}</h3>
@@ -21,7 +21,7 @@ function Doc({ label, text, save }: { label: string; text: string; save: (md: st
           ) : (
             <button
               type="button"
-              className="btn btn-xs btn-primary ml-auto"
+              className="btn btn-xs btn-soft btn-primary ml-auto"
               onClick={() =>
                 save(editing).then(
                   () => setEditing(null),

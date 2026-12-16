@@ -15,10 +15,13 @@ import {
 import { AgentDrawer } from "../components/AgentDrawer.tsx";
 import { BrandPanel } from "../components/BrandPanel.tsx";
 import { CopyPanel } from "../components/CopyPanel.tsx";
+import { EmptyState } from "../components/EmptyState.tsx";
 import { FinalPanel } from "../components/FinalPanel.tsx";
 import { HighlightsPanel } from "../components/HighlightsPanel.tsx";
 import { IdeaPanel } from "../components/IdeaPanel.tsx";
+import { Logo } from "../components/Logo.tsx";
 import { LutCompare } from "../components/LutCompare.tsx";
+import { Panel } from "../components/Panel.tsx";
 import { PreviewPane } from "../components/PreviewPane.tsx";
 import { ReframeControl } from "../components/ReframeControl.tsx";
 import { RideTimeline } from "../components/RideTimeline.tsx";
@@ -87,19 +90,23 @@ export function Project({ id }: { id: string }) {
 
   return (
     <div className="flex h-screen flex-col">
-      <header className="flex flex-wrap items-center gap-4 border-b border-base-300 px-4 py-2">
-        <a href="/" className="font-bold">
-          Pitlane
+      <header className="flex flex-wrap items-center gap-4 border-b border-base-300 bg-base-100 px-4 py-2">
+        <a href="/" aria-label="Pitlane">
+          <Logo />
         </a>
-        <span className="opacity-70">
+        <span className="text-base-content/80">
           {project.state.title}
           {clip && <span className="ml-2 text-xs opacity-60">clip de {clip.parentId}</span>}
         </span>
-        <StageRail status={project.status} onRun={(stage) => run(id, { only: stage, force: true })} />
-        <span className="ml-auto flex items-center gap-2 text-xs opacity-70">
+        <StageRail
+          status={project.status}
+          onRun={(stage) => run(id, { only: stage, force: true })}
+          onRunAll={() => run(id, {})}
+        />
+        <span className="ml-auto flex items-center gap-2 text-xs text-base-content/70">
           {job !== "idle" && <span className="loading loading-spinner loading-xs" />}
           {job === "running" ? "procesando…" : job === "queued" ? "en cola" : ""}
-          <button type="button" className="btn btn-sm" onClick={() => setAgentOpen(true)}>
+          <button type="button" className="btn btn-sm btn-soft btn-primary" onClick={() => setAgentOpen(true)}>
             Agente <kbd className="kbd kbd-xs">⌘K</kbd>
           </button>
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => setBrandOpen((o) => !o)}>
@@ -113,16 +120,24 @@ export function Project({ id }: { id: string }) {
         <section data-slot="preview" className="min-w-0 space-y-4 overflow-auto">
           <PreviewPane id={id} project={shown} onChanged={live.refresh} />
           {clip && project.media && (
-            <ReframeControl
-              mode={project.reframe?.mode ?? null}
-              edits={edits}
-              save={(e) => putEdits(id, e)}
-              onPreview={setLiveOffset}
-            />
+            <Panel>
+              <ReframeControl
+                mode={project.reframe?.mode ?? null}
+                edits={edits}
+                save={(e) => putEdits(id, e)}
+                onPreview={setLiveOffset}
+              />
+            </Panel>
           )}
-          {project.state.review?.approved && <CopyPanel id={id} agent={agent} />}
+          {project.state.review?.approved && (
+            <Panel>
+              <CopyPanel id={id} agent={agent} />
+            </Panel>
+          )}
           {render?.status === "done" && (
-            <FinalPanel id={id} outputs={render.outputs} version={render.updatedAt ?? ""} tick={tick} />
+            <Panel>
+              <FinalPanel id={id} outputs={render.outputs} version={render.updatedAt ?? ""} tick={tick} />
+            </Panel>
           )}
           {project.media && (
             <LutCompare
@@ -163,7 +178,7 @@ export function Project({ id }: { id: string }) {
                 onChanged={live.refresh}
               />
             ) : (
-              <p className="opacity-60">Importa un clip para que Claude proponga una historia.</p>
+              <EmptyState icon="✦" title="Importa un clip para que Claude proponga una historia." />
             )
           ) : current === "idea" ? (
             <IdeaPanel id={id} agent={agent} />
@@ -184,7 +199,7 @@ export function Project({ id }: { id: string }) {
               save={(e) => putEdits(id, e)}
             />
           ) : (
-            <p className="opacity-60">La transcripción aparece aquí cuando termine la etapa de transcripción.</p>
+            <EmptyState icon="¶" title="La transcripción aparece aquí cuando termine la etapa de transcripción." />
           )}
         </section>
         {brandOpen && (

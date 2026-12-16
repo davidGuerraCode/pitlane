@@ -54,10 +54,10 @@ export function CopyPanel({ id, agent }: { id: string; agent: AgentResult }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <h3 className="font-semibold">Copy</h3>
+        <h3 className="section-label">Copy</h3>
         <button
           type="button"
-          className="btn btn-xs btn-primary ml-auto"
+          className="btn btn-xs btn-soft btn-primary ml-auto"
           disabled={task.waiting}
           onClick={() => task.start(() => generateCopy(id))}
         >
@@ -121,7 +121,9 @@ export function CopyPanel({ id, agent }: { id: string; agent: AgentResult }) {
           />
         </fieldset>
       )}
-      {!draft && <p className="text-xs opacity-60">Claude escribe el texto para cada red a partir del video.</p>}
+      {!draft && (
+        <p className="text-xs text-base-content/60">Claude escribe el texto para cada red a partir del video.</p>
+      )}
       {error && <p className="text-xs text-error">{error}</p>}
     </div>
   );

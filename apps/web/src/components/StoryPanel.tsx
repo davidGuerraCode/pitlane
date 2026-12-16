@@ -2,6 +2,7 @@ import type { Story } from "@pitlane/pipeline";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyStory, createStoryReel, getStory, putStory, removeStory, suggestStory } from "../api.ts";
 import { type AgentResult, TaskNote, useAgentTask } from "./AgentTask.tsx";
+import { EmptyState } from "./EmptyState.tsx";
 
 type Beat = Story["beats"][number];
 const ROLES: [Beat["role"], string][] = [
@@ -92,7 +93,7 @@ export function StoryPanel({
         <h2 className="text-lg font-bold">Historia</h2>
         <button
           type="button"
-          className="btn btn-sm btn-primary ml-auto"
+          className="btn btn-sm btn-soft btn-primary ml-auto"
           disabled={busy || task.waiting}
           onClick={() => task.start(() => suggestStory(id))}
         >
@@ -100,9 +101,7 @@ export function StoryPanel({
         </button>
       </div>
       <TaskNote task={task} />
-      {!draft && (
-        <p className="text-sm opacity-60">Claude propone un arco de 3 a 8 momentos de este video, en orden.</p>
-      )}
+      {!draft && <EmptyState icon="✦" title="Claude propone un arco de 3 a 8 momentos de este video, en orden." />}
       {draft && (
         <>
           <input
@@ -215,7 +214,7 @@ export function StoryPanel({
             ) : (
               <button
                 type="button"
-                className="btn btn-sm btn-secondary"
+                className="btn btn-sm btn-outline btn-primary"
                 disabled={busy || !ready}
                 onClick={() => act(() => applyStory(id), onChanged)}
               >
@@ -225,7 +224,7 @@ export function StoryPanel({
             {!isClip && durationSec > REEL_MAX_SEC && (
               <button
                 type="button"
-                className="btn btn-sm btn-secondary"
+                className="btn btn-sm btn-outline btn-primary"
                 disabled={busy || !ready}
                 onClick={() =>
                   act(
