@@ -288,6 +288,8 @@ export const ProjectStateSchema = z.object({
   wind: z.enum(["off", "low", "high"]).default("low"),
   /** Music over ride audio in dB (rodada-con-musica); null = brand default. */
   musicBalanceDb: z.number().nullable().default(null),
+  /** Background music on/off; null = the preset's default (rides yes, talking reels no). */
+  music: z.boolean().nullable().default(null),
   createdAt: z.string(),
   stages: z.record(z.string(), StageStateSchema),
   review: z

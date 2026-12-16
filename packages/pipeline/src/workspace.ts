@@ -114,6 +114,7 @@ export function initialState(title: string, preset: Preset, language: "es" | "en
     language,
     wind: "low",
     musicBalanceDb: null,
+    music: null,
     createdAt: new Date().toISOString(),
     stages,
     review: null,

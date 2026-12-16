@@ -30,6 +30,7 @@ async function createChild(workspace: string, parentDir: string, id: string, cli
     ...initialState(clip.title, parent.preset as Preset, parent.language),
     wind: parent.wind,
     musicBalanceDb: parent.musicBalanceDb,
+    music: parent.music,
     clip,
   };
   await createProjectDir(dir, state);

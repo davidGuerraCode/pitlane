@@ -83,11 +83,13 @@ describe("settings and edits", () => {
     const { stages, log } = fakeStages();
     const { json, jobs, workspace } = await server({ stages });
     const id = await newProject(json);
-    expect((await json(`/api/projects/${id}/settings`, "PATCH", { wind: "high", musicBalanceDb: 4 })).status).toBe(202);
+    expect(
+      (await json(`/api/projects/${id}/settings`, "PATCH", { wind: "high", musicBalanceDb: 4, music: true })).status,
+    ).toBe(202);
     expect((await json(`/api/projects/${id}/settings`, "PATCH", { wind: "huracán" })).status).toBe(400);
     await jobs.idle(id);
     const st = await readState(join(workspace, "projects", id));
-    expect([st.wind, st.musicBalanceDb]).toEqual(["high", 4]);
+    expect([st.wind, st.musicBalanceDb, st.music]).toEqual(["high", 4, true]);
     expect(log.length).toBeGreaterThan(0);
     expect((await json(`/api/projects/${id}/edits`, "PUT", { removed: [{ start: 1, end: 2 }] })).status).toBe(202);
   });
