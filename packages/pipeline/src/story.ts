@@ -1,7 +1,16 @@
 import { join } from "node:path";
 import { NO_EDITS, saveEdits } from "./edits.ts";
-import { readJsonIfExists } from "./io.ts";
-import { EditsSchema, type Media, type ProjectState, type Range, type Story, StorySchema } from "./schemas.ts";
+import { readJson, readJsonIfExists } from "./io.ts";
+import {
+  EditsSchema,
+  type Media,
+  MediaSchema,
+  type ProjectState,
+  type Range,
+  type Story,
+  StorySchema,
+} from "./schemas.ts";
+import { readState } from "./state.ts";
 import { projectPaths } from "./workspace.ts";
 
 /** Reel length bounds for a story (s). */
@@ -20,6 +29,13 @@ const total = (ranges: Range[]) => ranges.reduce((s, r) => s + (r.end - r.start)
 /** The footage a story may use: a clip's own ranges, else the whole video. */
 export function footageOf(state: ProjectState, media: Media): Range[] {
   return state.clip?.ranges ?? [{ start: 0, end: media.durationSec }];
+}
+
+/** This project's footage: a clip's ranges (no processing needed), else the whole ingested video. */
+export async function projectFootage(projectDir: string): Promise<Range[]> {
+  const state = await readState(projectDir);
+  if (state.clip) return state.clip.ranges;
+  return footageOf(state, await readJson(join(projectPaths(projectDir).work, "media.json"), MediaSchema));
 }
 
 /** Total seconds of footage, to refuse a story on a video that is too short for one. */

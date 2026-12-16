@@ -7,3 +7,4 @@ workspace/
 .lavish/
 *.log
 .superpowers/
+.fixture-cache/

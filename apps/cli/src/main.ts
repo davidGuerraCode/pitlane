@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -10,12 +10,11 @@ import {
   createClips,
   createProject,
   createStory,
-  footageOf,
   importRaw,
   initWorkspace,
-  MediaSchema,
   type Preset,
   type ProjectState,
+  projectFootage,
   projectPaths,
   RENDER,
   type RunnerEvent,
@@ -262,8 +261,7 @@ async function main(): Promise<number> {
     case "historia": {
       const dir = projectDir(args[0]);
       if (values.aplicar) {
-        const media = MediaSchema.parse(JSON.parse(readFileSync(join(projectPaths(dir).work, "media.json"), "utf8")));
-        await applyStory(dir, footageOf(await readState(dir), media));
+        await applyStory(dir, await projectFootage(dir));
         console.log(`Historia aplicada. Ejecuta: pitlane run ${args[0]}`);
         return 0;
       }

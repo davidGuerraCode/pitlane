@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { updateState } from "@pitlane/pipeline";
 import { describe, expect, it } from "vitest";
@@ -44,6 +44,24 @@ describe("story task", () => {
     expect(res.status).toBe(409);
     expect(((await res.json()) as { error: string }).error).toMatch("el video es demasiado corto para una historia");
     await expect(s.argv()).rejects.toThrow(); // claude never started
+  });
+});
+
+describe("story on a new clip", () => {
+  it("can be suggested before the clip is processed: its footage is its ranges", async () => {
+    const s = await setup({});
+    await rm(join(s.project, "02_work", "media.json"));
+    await updateState(s.project, (st) => ({
+      ...st,
+      clip: { parentId: "x", kind: "momento", ranges: [{ start: 100, end: 130 }], hook: "h", title: "t" },
+    }));
+    const beats = [beat("gancho", 101, 106), beat("desarrollo", 110, 118), beat("cierre", 122, 129)];
+    await s.setScript({
+      writes: [{ path: `projects/${s.id}/02_work/story.json`, content: JSON.stringify({ ...STORY, beats }) }],
+    });
+    expect((await s.json(`/api/projects/${s.id}/story/suggest`, "POST", {})).status).toBe(202);
+    const card = await s.agents.task(s.id, "story");
+    expect(card?.error ?? null).toBeNull();
   });
 });
 

@@ -3,9 +3,8 @@ import { basename, join } from "node:path";
 import {
   CandidatesSchema,
   CopySchema,
-  footageOf,
   HighlightsSchema,
-  MediaSchema,
+  projectFootage,
   readJson,
   readState,
   StorySchema,
@@ -55,10 +54,7 @@ async function checkHighlights(projectDir: string): Promise<string | null> {
 }
 
 /** The footage a story may use in this project (clip ranges or the whole video). */
-export async function footage(projectDir: string) {
-  const media = await readJson(join(projectDir, "02_work", "media.json"), MediaSchema);
-  return footageOf(await readState(projectDir), media);
-}
+export const footage = projectFootage;
 
 async function checkStory(projectDir: string): Promise<string | null> {
   const story = await parseWritten(join(projectDir, "02_work", "story.json"), StorySchema);
