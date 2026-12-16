@@ -30,6 +30,8 @@ export const MediaSchema = z.object({
   vfr: z.boolean(),
   /** Bits per channel of the video (8 = consumer/graded, ≥10 = log/HDR capable). */
   bitDepth: z.number().int().positive().default(8),
+  /** ffprobe color_transfer, e.g. "bt709", "arib-std-b67" (HLG), "smpte2084" (PQ); absent in older media.json. */
+  transfer: z.string().optional(),
   durationSec: z.number().positive(),
   videoCodec: z.string(),
 });

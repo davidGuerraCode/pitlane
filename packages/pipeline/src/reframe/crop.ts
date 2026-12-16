@@ -38,20 +38,31 @@ export function toOutputKeyframes(keyframes: CropPoint[], keep: Range[]): CropPo
 }
 
 /**
+ * x from keyframe `lo` on, for t in [k[lo].t, k[hi].t): a balanced tree of if() splitting at the middle keyframe, each
+ * leaf the line to the next keyframe (the last one holds). ffmpeg's expression parser stops at ~100 nested levels, so
+ * the old linear chain broke on real face tracks (~100 keyframes in 75 s); a tree needs only log2(n) levels.
+ */
+function segments(k: CropPoint[], lo: number, hi: number): string {
+  if (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    return `if(lt(t,${num(k[mid]!.t)}),${segments(k, lo, mid)},${segments(k, mid, hi)})`;
+  }
+  const a = k[lo]!;
+  const b = k[lo + 1];
+  return b ? `${num(a.x)}+${num((b.x - a.x) / (b.t - a.t))}*(t-${num(a.t)})` : num(a.x);
+}
+
+/**
  * ffmpeg `crop` x for the output-time track plus the manual offset (share of the source width), clamped to the
  * frame. Null when the crop is simply centered, so compose keeps its plain `crop=W:H`.
  */
 export function cropXExpr(keyframes: CropPoint[], offsetX: number): string | null {
   const moving = keyframes.some((p) => Math.abs(p.x - CENTER) > 1e-6);
   if (!moving && offsetX === 0) return null;
-  let center = num(keyframes.at(-1)?.x ?? CENTER);
-  for (let i = keyframes.length - 1; i > 0; i--) {
-    const a = keyframes[i - 1]!;
-    const b = keyframes[i]!;
-    const slope = (b.x - a.x) / (b.t - a.t);
-    center = `if(lt(t,${num(b.t)}),${num(a.x)}+${num(slope)}*(t-${num(a.t)}),${center})`;
-  }
-  if (keyframes.length > 0) center = `if(lt(t,${num(keyframes[0]!.t)}),${num(keyframes[0]!.x)},${center})`;
+  const first = keyframes[0];
+  const center = first
+    ? `if(lt(t,${num(first.t)}),${num(first.x)},${segments(keyframes, 0, keyframes.length)})`
+    : num(CENTER);
   return `clip((${center}+${num(offsetX)})*iw-ow/2,0,iw-ow)`;
 }
 

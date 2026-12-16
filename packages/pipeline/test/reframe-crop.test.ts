@@ -68,6 +68,24 @@ describe("cropXExpr", () => {
   });
 });
 
+describe("cropXExpr on a long track", () => {
+  it("gives the same positions as the track, with shallow nesting ffmpeg can parse", () => {
+    const track = Array.from({ length: 300 }, (_, i) => ({ t: i * 0.2, x: 0.3 + (0.4 * ((i * 7) % 10)) / 10 }));
+    const expr = cropXExpr(track, 0)!;
+    for (const t of [-1, 0, 0.1, 13.37, 30, 59.7, 59.8, 70]) {
+      expect(evalCropX(expr, t, 3840, 1080)).toBeCloseTo(Math.min(2760, Math.max(0, xAt(track, t) * 3840 - 540)), 2);
+    }
+    let depth = 0;
+    let max = 0;
+    for (const c of expr) {
+      if (c === "(") max = Math.max(max, ++depth);
+      if (c === ")") depth--;
+    }
+    // ffmpeg's expression parser stops at about 100 nested levels.
+    expect(max).toBeLessThan(40);
+  });
+});
+
 describe("objectPositionX", () => {
   it("matches the render's crop for a 16:9 source", () => {
     // Scaled width 3413 px, crop 1080: center 0.5 → 50 %; crop at the far left → 0 %.

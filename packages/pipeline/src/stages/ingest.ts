@@ -15,6 +15,7 @@ type ProbeStream = {
   r_frame_rate?: string;
   avg_frame_rate?: string;
   pix_fmt?: string;
+  color_transfer?: string;
   tags?: Record<string, string>;
 };
 type Probe = { streams?: ProbeStream[]; format?: { duration?: string; tags?: Record<string, string> } };
@@ -76,7 +77,7 @@ async function ingestClip(ctx: StageContext): Promise<string[]> {
 
 export const ingestStage: Stage = {
   name: "ingest",
-  version: 3,
+  version: 4,
   async inputs(ctx) {
     const { clip } = await readState(ctx.projectDir);
     // The raw link is hashed too (stat follows it): a deleted parent video re-runs ingest, which says so.
@@ -109,6 +110,7 @@ export const ingestStage: Stage = {
       fps,
       vfr: video.r_frame_rate !== video.avg_frame_rate,
       bitDepth: bitDepthOf(video.pix_fmt),
+      ...(video.color_transfer ? { transfer: video.color_transfer } : {}),
       durationSec,
       videoCodec: video.codec_name ?? "unknown",
     };

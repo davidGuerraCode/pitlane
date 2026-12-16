@@ -6,12 +6,29 @@ import { createClips } from "../src/clips.ts";
 import { footageKeep, restrictTo } from "../src/edits.ts";
 import { computeInputHash, makeContext, runPipeline } from "../src/runner.ts";
 import type { Edits, Media, Transcript } from "../src/schemas.ts";
+import { finalCuts } from "../src/stages/cut-silences.ts";
 import { ingestStage } from "../src/stages/ingest.ts";
 import { sliceTranscript } from "../src/stages/transcribe.ts";
 import { createProject, initWorkspace } from "../src/workspace.ts";
 
 const r = (start: number, end: number) => ({ start, end });
 const noEdits: Edits = { removed: [], restored: [], captionText: [], reframe: { offsetX: 0 }, storyRanges: null };
+
+describe("finalCuts for a clip", () => {
+  it("reports only the untranscribed audio inside the clip", () => {
+    // TestVideo1 clip 1 (9.2–24 s) warned about 43.5 s of untranscribed audio across the whole parent.
+    const clip = { parentId: "p", kind: "momento" as const, ranges: [r(9.2, 24)], hook: "h", title: "t" };
+    const auto = {
+      keep: [r(0, 75)],
+      removed: [],
+      outputDurationSec: 75,
+      untranscribed: [r(1.4, 3.1), r(23, 27.6), r(29.3, 33.5)],
+    };
+    const cuts = finalCuts(auto, noEdits, clip);
+    expect(cuts.keep).toEqual([r(9.2, 24)]);
+    expect(cuts.untranscribed).toEqual([r(23, 24)]);
+  });
+});
 
 describe("restrictTo", () => {
   it("keeps only what lies inside the clip", () => {
