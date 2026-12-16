@@ -16,7 +16,7 @@ describe("HighlightsPanel and the preview", () => {
     });
     const seek = vi.fn();
     const stop = playhead.onSeek(seek);
-    render(<HighlightsPanel id="p" durationSec={98} waveformUrl="/w.png" tick={0} />);
+    render(<HighlightsPanel id="p" durationSec={98} waveformUrl="/w.png" agent={{ tick: 0, message: null }} />);
     const second = await screen.findByRole("button", { name: "1:07–1:37 (30 s)" });
     act(() => playhead.set(80));
     expect(second.closest("li")!.getAttribute("aria-current")).toBe("true");

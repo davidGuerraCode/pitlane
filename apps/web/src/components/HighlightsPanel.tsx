@@ -2,6 +2,7 @@ import type { Candidates, Highlights } from "@pitlane/pipeline";
 import { useCallback, useEffect, useState } from "react";
 import { createClips, fallbackHighlights, getHighlights, pickHighlights, putHighlights } from "../api.ts";
 import { playhead, usePlayhead } from "../playhead.ts";
+import { type AgentResult, TaskNote, useAgentTask } from "./AgentTask.tsx";
 
 const HOOK_MAX = 90;
 const TITLE_MAX = 60;
@@ -19,13 +20,13 @@ export function HighlightsPanel({
   id,
   durationSec,
   waveformUrl,
-  tick,
+  agent,
 }: {
   id: string;
   durationSec: number;
   waveformUrl: string;
-  /** Changes when an agent card arrives, so Claude's picks show up. */
-  tick: number;
+  /** Agent task outcomes: reload when one arrives (Claude's picks) and show Claude's note. */
+  agent: AgentResult;
 }) {
   const [candidates, setCandidates] = useState<Candidates | null>(null);
   const [draft, setDraft] = useState<Highlights | null>(null);
@@ -45,10 +46,11 @@ export function HighlightsPanel({
       (e: Error) => setError(e.message),
     );
   }, [id]);
+  const task = useAgentTask(agent);
   useEffect(() => {
-    void tick;
+    void agent.tick;
     load();
-  }, [load, tick]);
+  }, [load, agent.tick]);
 
   async function act<T>(f: () => Promise<T>, then?: (r: T) => void) {
     setError(null);
@@ -96,8 +98,8 @@ export function HighlightsPanel({
         <button
           type="button"
           className="btn btn-sm btn-primary ml-auto"
-          disabled={busy || !candidates}
-          onClick={() => act(() => pickHighlights(id))}
+          disabled={busy || task.waiting || !candidates}
+          onClick={() => task.start(() => pickHighlights(id))}
         >
           Elegir con Claude
         </button>
@@ -119,6 +121,7 @@ export function HighlightsPanel({
         </button>
       </div>
 
+      <TaskNote task={task} />
       {/* Click to move the preview there; the line follows the preview. */}
       <button
         type="button"

@@ -1,6 +1,7 @@
 import type { Copy } from "@pitlane/pipeline";
 import { useCallback, useEffect, useState } from "react";
 import { generateCopy, getCopy, putCopy } from "../api.ts";
+import { type AgentResult, TaskNote, useAgentTask } from "./AgentTask.tsx";
 
 const LIMITS = { caption: 2200, hashtags: 30, title: 100, description: 5000 };
 const toTags = (s: string) =>
@@ -14,7 +15,8 @@ function Count({ n, max }: { n: number; max: number }) {
 }
 
 /** Text to publish on Instagram Reels, TikTok and YouTube Shorts: Claude's draft, edited here. */
-export function CopyPanel({ id, tick }: { id: string; tick: number }) {
+export function CopyPanel({ id, agent }: { id: string; agent: AgentResult }) {
+  const task = useAgentTask(agent);
   const [draft, setDraft] = useState<Copy | null>(null);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,9 +31,9 @@ export function CopyPanel({ id, tick }: { id: string; tick: number }) {
     );
   }, [id]);
   useEffect(() => {
-    void tick;
+    void agent.tick;
     load();
-  }, [load, tick]);
+  }, [load, agent.tick]);
 
   const set = <K extends keyof Copy>(net: K, patch: Partial<Copy[K]>) => {
     if (!draft) return;
@@ -56,7 +58,8 @@ export function CopyPanel({ id, tick }: { id: string; tick: number }) {
         <button
           type="button"
           className="btn btn-xs btn-primary ml-auto"
-          onClick={() => generateCopy(id).catch((e: Error) => setError(e.message))}
+          disabled={task.waiting}
+          onClick={() => task.start(() => generateCopy(id))}
         >
           Generar copy
         </button>
@@ -66,6 +69,7 @@ export function CopyPanel({ id, tick }: { id: string; tick: number }) {
           </button>
         )}
       </div>
+      <TaskNote task={task} />
       {draft &&
         (["instagram", "tiktok"] as const).map((net) => (
           <fieldset key={net} className="fieldset">

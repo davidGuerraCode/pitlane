@@ -23,7 +23,7 @@ function load(picks: ReturnType<typeof pick>[]) {
   api.getHighlights.mockResolvedValue({ candidates, highlights: { picks, approved: false } });
   api.putHighlights.mockImplementation((_id: string, h: unknown) => Promise.resolve(h));
   api.createClips.mockResolvedValue({ created: ["p-clip-1", "p-clip-2", "p-clip-3"], existing: [] });
-  render(<HighlightsPanel id="p" durationSec={600} waveformUrl="/w.png" tick={0} />);
+  render(<HighlightsPanel id="p" durationSec={600} waveformUrl="/w.png" agent={{ tick: 0, message: null }} />);
 }
 
 describe("HighlightsPanel", () => {

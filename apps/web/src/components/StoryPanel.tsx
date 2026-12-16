@@ -1,6 +1,7 @@
 import type { Story } from "@pitlane/pipeline";
 import { useCallback, useEffect, useState } from "react";
 import { applyStory, createStoryReel, getStory, putStory, removeStory, suggestStory } from "../api.ts";
+import { type AgentResult, TaskNote, useAgentTask } from "./AgentTask.tsx";
 
 type Beat = Story["beats"][number];
 const ROLES: [Beat["role"], string][] = [
@@ -19,7 +20,7 @@ export function StoryPanel({
   isClip,
   applied,
   durationSec,
-  tick,
+  agent,
   onChanged,
 }: {
   id: string;
@@ -27,8 +28,8 @@ export function StoryPanel({
   /** edits.storyRanges is set. */
   applied: boolean;
   durationSec: number;
-  /** Changes when an agent card arrives, so Claude's story shows up. */
-  tick: number;
+  /** Agent task outcomes: reload when one arrives (Claude's story) and show Claude's note. */
+  agent: AgentResult;
   onChanged: () => void;
 }) {
   const [draft, setDraft] = useState<Story | null>(null);
@@ -46,10 +47,11 @@ export function StoryPanel({
       (e: Error) => setError(e.message),
     );
   }, [id]);
+  const task = useAgentTask(agent);
   useEffect(() => {
-    void tick;
+    void agent.tick;
     load();
-  }, [load, tick]);
+  }, [load, agent.tick]);
 
   async function act<T>(f: () => Promise<T>, then?: (r: T) => void) {
     setError(null);
@@ -88,12 +90,13 @@ export function StoryPanel({
         <button
           type="button"
           className="btn btn-sm btn-primary ml-auto"
-          disabled={busy}
-          onClick={() => act(() => suggestStory(id))}
+          disabled={busy || task.waiting}
+          onClick={() => task.start(() => suggestStory(id))}
         >
           Sugerir historia
         </button>
       </div>
+      <TaskNote task={task} />
       {!draft && (
         <p className="text-sm opacity-60">Claude propone un arco de 3 a 8 momentos de este video, en orden.</p>
       )}

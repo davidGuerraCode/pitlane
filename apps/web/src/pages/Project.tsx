@@ -61,7 +61,19 @@ export function Project({ id }: { id: string }) {
   const clip = project.state.clip;
   const edits = project.edits ?? NO_EDITS;
   // Agent task results (picks, story, script, copy) arrive as cards: reload the panels.
-  const tick = live.agent.filter((e) => e.type === "card").length;
+  const finished = live.agent.filter((e) => e.type === "card" || e.type === "error");
+  const last = finished.at(-1);
+  const agent = {
+    tick: finished.length,
+    // Claude's own words when a task changed nothing (it declined, or a write was refused); or the error.
+    message:
+      last?.type === "error"
+        ? last.message
+        : last?.type === "card" && last.card.changed.length === 0
+          ? last.card.summary
+          : null,
+  };
+  const tick = agent.tick;
   const hasMoments = !clip && project.state.stages.highlights?.status === "done";
   const tabs: [WorkTab, string][] = [
     ...(hasMoments ? [["momentos", "Momentos"] as [WorkTab, string]] : []),
@@ -108,7 +120,7 @@ export function Project({ id }: { id: string }) {
               onPreview={setLiveOffset}
             />
           )}
-          {project.state.review?.approved && <CopyPanel id={id} tick={tick} />}
+          {project.state.review?.approved && <CopyPanel id={id} agent={agent} />}
           {render?.status === "done" && (
             <FinalPanel id={id} outputs={render.outputs} version={render.updatedAt ?? ""} tick={tick} />
           )}
@@ -138,7 +150,7 @@ export function Project({ id }: { id: string }) {
               id={id}
               durationSec={project.media.durationSec}
               waveformUrl={`/api/projects/${encodeURIComponent(id)}/waveform.png?v=${project.state.stages.ingest?.inputHash ?? ""}`}
-              tick={tick}
+              agent={agent}
             />
           ) : current === "historia" ? (
             project.media ? (
@@ -147,14 +159,14 @@ export function Project({ id }: { id: string }) {
                 isClip={!!clip}
                 applied={!!edits.storyRanges}
                 durationSec={project.media.durationSec}
-                tick={tick}
+                agent={agent}
                 onChanged={live.refresh}
               />
             ) : (
               <p className="opacity-60">Importa un clip para que Claude proponga una historia.</p>
             )
           ) : current === "idea" ? (
-            <IdeaPanel id={id} tick={tick} />
+            <IdeaPanel id={id} agent={agent} />
           ) : ride ? (
             <RideTimeline
               waveformUrl={`/api/projects/${encodeURIComponent(id)}/waveform.png?v=${project.state.stages.ingest?.inputHash ?? ""}`}

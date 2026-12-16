@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getIdea, type Idea, type IdeaName, ideaTask, putIdea } from "../api.ts";
+import { type AgentResult, TaskNote, useAgentTask } from "./AgentTask.tsx";
 import { Markdown } from "./Markdown.tsx";
 
 const AUTOSAVE_MS = 800;
@@ -49,7 +50,8 @@ function Doc({ label, text, save }: { label: string; text: string; save: (md: st
 }
 
 /** Idea → guion → lista de tomas, before (or without) any footage. */
-export function IdeaPanel({ id, tick }: { id: string; tick: number }) {
+export function IdeaPanel({ id, agent }: { id: string; agent: AgentResult }) {
+  const task = useAgentTask(agent);
   const [idea, setIdea] = useState<Idea | null>(null);
   const [brief, setBrief] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -66,9 +68,9 @@ export function IdeaPanel({ id, tick }: { id: string; tick: number }) {
     );
   }, [id]);
   useEffect(() => {
-    void tick;
+    void agent.tick;
     load();
-  }, [load, tick]);
+  }, [load, agent.tick]);
 
   const save = (name: IdeaName, md: string) => putIdea(id, name, md).then(load);
   function typeBrief(text: string) {
@@ -76,10 +78,7 @@ export function IdeaPanel({ id, tick }: { id: string; tick: number }) {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => save("brief", text).catch((e: Error) => setError(e.message)), AUTOSAVE_MS);
   }
-  const task = (action: "script" | "shotlist") => {
-    setError(null);
-    ideaTask(id, action).catch((e: Error) => setError(e.message));
-  };
+  const run = (action: "script" | "shotlist") => task.start(() => ideaTask(id, action));
 
   return (
     <div className="space-y-4">
@@ -95,15 +94,21 @@ export function IdeaPanel({ id, tick }: { id: string; tick: number }) {
         <button
           type="button"
           className="btn btn-sm btn-primary"
-          disabled={!brief.trim()}
-          onClick={() => task("script")}
+          disabled={!brief.trim() || task.waiting}
+          onClick={() => run("script")}
         >
           Escribir guion
         </button>
-        <button type="button" className="btn btn-sm" disabled={!idea?.guion} onClick={() => task("shotlist")}>
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={!idea?.guion || task.waiting}
+          onClick={() => run("shotlist")}
+        >
           Lista de tomas
         </button>
       </div>
+      <TaskNote task={task} />
       {error && <p className="text-sm text-error">{error}</p>}
       {idea?.guion && <Doc label="Guion" text={idea.guion} save={(md) => save("guion", md)} />}
       {idea?.shotlist && <Doc label="Lista de tomas" text={idea.shotlist} save={(md) => save("shotlist", md)} />}
