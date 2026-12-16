@@ -29,7 +29,7 @@ describe("lutFilter escaping", () => {
     await mkdir(d);
     const lut = join(d, "Kodak D'Light.cube");
     await copyFile(fx("warm.cube"), lut);
-    const f = lutFilter({ camera: "unknown", technicalLut: null, creativeLut: lut });
+    const f = lutFilter({ camera: "unknown", technicalLut: null, creativeLut: lut, toSdr: false });
     const script = join(d, "g.txt");
     await writeFile(script, `[0:v]${f}[v]`);
     for (const graphArgs of [
@@ -100,5 +100,85 @@ describe("colorStage", () => {
     await installWarm(root);
     const after = await computeInputHash(colorStage, await makeContext(dir, "color"));
     expect(after).not.toBe(before);
+  });
+});
+
+describe("HLG to Rec.709 in ffmpeg", () => {
+  it("brightens HLG mid-grey towards SDR and labels the result Rec.709", async () => {
+    // TestVideo1 is iPhone HLG: before the conversion the reel stayed flat and labelled BT.2020/HLG.
+    const { mkdtemp } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { hlgToRec709Cube } = await import("../src/hlg.ts");
+    const d = await mkdtemp(join(tmpdir(), "pitlane-hlg-"));
+    const lut = join(d, "hlg.cube");
+    await writeFile(lut, hlgToRec709Cube());
+    const src = join(d, "hlg.mov");
+    // 10-bit HLG mid-grey (50 % signal ≈ 8-bit 128), tagged the way an iPhone tags it.
+    execFileSync("ffmpeg", [
+      "-loglevel",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=0x808080:s=64x64:d=0.2",
+      "-vf",
+      "format=yuv420p10le",
+      "-color_primaries",
+      "bt2020",
+      "-color_trc",
+      "arib-std-b67",
+      "-colorspace",
+      "bt2020nc",
+      "-c:v",
+      "libx265",
+      "-x265-params",
+      "log-level=error",
+      src,
+    ]);
+    const out = join(d, "sdr.mp4");
+    const f = lutFilter({ camera: "unknown", technicalLut: lut, creativeLut: null, toSdr: true });
+    execFileSync("ffmpeg", [
+      "-loglevel",
+      "error",
+      "-y",
+      "-i",
+      src,
+      "-vf",
+      `${f},format=yuv420p`,
+      "-c:v",
+      "libx264",
+      out,
+    ]);
+    const tags = execFileSync("ffprobe", [
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=color_primaries,color_transfer,color_space",
+      "-of",
+      "csv=p=0",
+      out,
+    ])
+      .toString()
+      .trim();
+    expect(tags).toBe("bt709,bt709,bt709");
+    const y = execFileSync("ffmpeg", [
+      "-loglevel",
+      "error",
+      "-i",
+      out,
+      "-frames:v",
+      "1",
+      "-vf",
+      "extractplanes=y,scale=1:1",
+      "-f",
+      "rawvideo",
+      "-",
+    ])[0]!;
+    // Mid-grey HLG is ~26 % of reference white; in Rec.709 gamma 2.4 that is ~57 % — clearly brighter than 50 %.
+    expect(y).toBeGreaterThan(130);
+    expect(y).toBeLessThan(160);
   });
 });

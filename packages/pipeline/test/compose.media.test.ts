@@ -43,7 +43,7 @@ const _cuts = {
   removed: [],
   outputDurationSec: 2,
 };
-const _grade = { camera: "unknown" as const, technicalLut: null, creativeLut: null };
+const _grade = { camera: "unknown" as const, technicalLut: null, creativeLut: null, toSdr: false };
 
 function probeVideo(file: string) {
   return JSON.parse(
