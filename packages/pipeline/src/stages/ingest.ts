@@ -79,7 +79,9 @@ export const ingestStage: Stage = {
   version: 3,
   async inputs(ctx) {
     const { clip } = await readState(ctx.projectDir);
-    if (clip) return [{ file: await parentMedia(ctx) }, JSON.stringify(clip.ranges)];
+    // The raw link is hashed too (stat follows it): a deleted parent video re-runs ingest, which says so.
+    if (clip)
+      return [{ file: await parentMedia(ctx) }, JSON.stringify(clip.ranges), { file: await sourceFile(ctx.paths.raw) }];
     // Only detection rules matter here; technicalLut belongs to color.
     const rules = ctx.brand.brand.cameras.map(({ id, match }) => ({ id, match }));
     return [{ file: await sourceFile(ctx.paths.raw) }, JSON.stringify(rules)];

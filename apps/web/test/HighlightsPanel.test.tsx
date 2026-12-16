@@ -23,8 +23,13 @@ function load(picks: ReturnType<typeof pick>[]) {
   api.getHighlights.mockResolvedValue({ candidates, highlights: { picks, approved: false } });
   api.putHighlights.mockImplementation((_id: string, h: unknown) => Promise.resolve(h));
   api.createClips.mockResolvedValue({ created: ["p-clip-1", "p-clip-2", "p-clip-3"], existing: [] });
-  render(<HighlightsPanel id="p" durationSec={600} waveformUrl="/w.png" agent={{ tick: 0, message: null }} />);
+  const view = render(
+    <HighlightsPanel id="p" durationSec={600} waveformUrl="/w.png" agent={{ tick: 0, message: null }} />,
+  );
+  rerenderWith = (agent) =>
+    view.rerender(<HighlightsPanel id="p" durationSec={600} waveformUrl="/w.png" agent={agent} />);
 }
+let rerenderWith: (agent: { tick: number; message: string | null }) => void;
 
 describe("HighlightsPanel", () => {
   it("creates clips only after the moments are approved, then links to each clip", async () => {
@@ -44,5 +49,17 @@ describe("HighlightsPanel", () => {
     const approve = await screen.findByRole("button", { name: "Aprobar momentos" });
     expect(screen.getByText("91/90").classList.contains("text-error")).toBe(true);
     expect((approve as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("HighlightsPanel unsaved edits", () => {
+  it("keeps a hook being typed when an unrelated agent task finishes", async () => {
+    load([pick(1), pick(2)]);
+    const hook = (await screen.findAllByRole("textbox"))[0] as HTMLInputElement;
+    fireEvent.change(hook, { target: { value: "Mi gancho nuevo" } });
+    // A chat reply (or copy task) lands: the panel must not reload over the draft.
+    rerenderWith({ tick: 1, message: null });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(((await screen.findAllByRole("textbox"))[0] as HTMLInputElement).value).toBe("Mi gancho nuevo");
   });
 });

@@ -1,5 +1,5 @@
 import type { Candidates, Highlights } from "@pitlane/pipeline";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createClips, fallbackHighlights, getHighlights, pickHighlights, putHighlights } from "../api.ts";
 import { playhead, usePlayhead } from "../playhead.ts";
 import { type AgentResult, TaskNote, useAgentTask } from "./AgentTask.tsx";
@@ -47,9 +47,12 @@ export function HighlightsPanel({
     );
   }, [id]);
   const task = useAgentTask(agent);
+  // A finished agent task reloads the panel, but never over edits the user has not saved.
+  const dirtyNow = useRef(dirty);
+  dirtyNow.current = dirty;
   useEffect(() => {
     void agent.tick;
-    load();
+    if (!dirtyNow.current) load();
   }, [load, agent.tick]);
 
   async function act<T>(f: () => Promise<T>, then?: (r: T) => void) {

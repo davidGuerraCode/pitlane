@@ -1,5 +1,5 @@
 import type { Story } from "@pitlane/pipeline";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { applyStory, createStoryReel, getStory, putStory, removeStory, suggestStory } from "../api.ts";
 import { type AgentResult, TaskNote, useAgentTask } from "./AgentTask.tsx";
 
@@ -48,9 +48,12 @@ export function StoryPanel({
     );
   }, [id]);
   const task = useAgentTask(agent);
+  // A finished agent task reloads the panel, but never over edits the user has not saved.
+  const dirtyNow = useRef(dirty);
+  dirtyNow.current = dirty;
   useEffect(() => {
     void agent.tick;
-    load();
+    if (!dirtyNow.current) load();
   }, [load, agent.tick]);
 
   async function act<T>(f: () => Promise<T>, then?: (r: T) => void) {

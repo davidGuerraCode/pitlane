@@ -144,6 +144,23 @@ export async function restore(projectDir: string, id: string): Promise<void> {
   }
 }
 
+/**
+ * Put back only some files (as `diff` names them: `edits.json`, `00_idea/guion.md`) — an agent task's own file —
+ * leaving everything the user changed since the snapshot alone. A file absent from the snapshot is removed.
+ */
+export async function restoreFiles(projectDir: string, id: string, files: string[]): Promise<void> {
+  const dir = snapshotPath(projectDir, id);
+  const { work, idea } = projectPaths(projectDir);
+  for (const f of files) {
+    const [from, to] = f.startsWith("00_idea/")
+      ? [join(dir, IDEA_DIR, f.slice(8)), join(idea, f.slice(8))]
+      : [join(dir, f), join(work, f)];
+    if (!(IDEA.includes(f.slice(8)) || EDITABLE.includes(f))) throw new Error(`not a restorable file: ${f}`);
+    if ((await readOrNull(from)) === null) await rm(to, { force: true });
+    else await copyFile(from, to);
+  }
+}
+
 export async function listSnapshots(projectDir: string): Promise<{ id: string; label: string }[]> {
   const ids = await readdir(historyDir(projectDir)).catch(() => [] as string[]);
   return ids

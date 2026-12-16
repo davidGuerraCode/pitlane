@@ -1,4 +1,4 @@
-import { access, symlink } from "node:fs/promises";
+import { access, readdir, symlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { readJsonIfExists, sourceFile } from "./io.ts";
 import { type ClipInfo, HighlightsSchema, type ProjectState, StorySchema } from "./schemas.ts";
@@ -37,7 +37,10 @@ async function createChild(workspace: string, parentDir: string, id: string, cli
   return true;
 }
 
-/** One clip project per approved highlight pick: `<parent>-clip-<n>`. Re-running never duplicates or edits a clip. */
+/**
+ * One clip project per approved highlight pick: `<parent>-clip-<n>`. A pick whose range already has a clip maps to
+ * it (never duplicated or edited); a new pick gets the next free number, so re-picking never loses new moments.
+ */
 export async function createClips(
   workspace: string,
   parentDir: string,
@@ -45,10 +48,27 @@ export async function createClips(
   const h = await readJsonIfExists(join(projectPaths(parentDir).work, "highlights.json"), HighlightsSchema);
   if (!h?.approved) throw new Error("aprueba los momentos antes de crear clips");
   const parentId = basename(parentDir);
+  const projects = join(workspace, "projects");
+  const prefix = `${parentId}-clip-`;
+  // Existing clips of this parent, by range.
+  const byRange = new Map<string, string>();
+  let next = 1;
+  for (const name of await readdir(projects)) {
+    if (!name.startsWith(prefix)) continue;
+    next = Math.max(next, Number(name.slice(prefix.length)) + 1 || next);
+    const { clip } = await readState(join(projects, name)).catch(() => ({ clip: null }));
+    const r = clip?.ranges[0];
+    if (clip?.parentId === parentId && r) byRange.set(`${r.start}-${r.end}`, join(projects, name));
+  }
   const created: string[] = [];
   const existing: string[] = [];
-  for (const [i, p] of h.picks.entries()) {
-    const id = `${parentId}-clip-${i + 1}`;
+  for (const p of h.picks) {
+    const found = byRange.get(`${p.start}-${p.end}`);
+    if (found) {
+      existing.push(found);
+      continue;
+    }
+    const id = `${prefix}${next++}`;
     const clip: ClipInfo = {
       parentId,
       kind: "momento",
@@ -56,7 +76,8 @@ export async function createClips(
       hook: p.hook,
       title: p.title,
     };
-    ((await createChild(workspace, parentDir, id, clip)) ? created : existing).push(join(workspace, "projects", id));
+    await createChild(workspace, parentDir, id, clip);
+    created.push(join(projects, id));
   }
   return { created, existing };
 }

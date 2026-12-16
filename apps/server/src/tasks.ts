@@ -73,6 +73,7 @@ function writeTask(workspace: string, projectId: string, file: string, prompt: s
   return {
     prompt,
     tools: [...readTools(workspace, projectId), ...writeOnly(workspace, projectId, file)].join(","),
+    files: [file],
     resume: false,
     brandKit: false,
     rerun: false,
@@ -93,6 +94,7 @@ export async function taskSpec(kind: TaskKind, projectId: string, workspace: str
           ...parentRead,
           ...writeOnly(workspace, projectId, "02_work/copy.json"),
         ].join(","),
+        files: ["copy.json"],
         resume: false,
         brandKit: false,
         rerun: false,
@@ -110,6 +112,7 @@ export async function taskSpec(kind: TaskKind, projectId: string, workspace: str
           ...parentRead,
           ...writeOnly(workspace, projectId, "02_work/story.json"),
         ].join(","),
+        files: ["story.json"],
         resume: false,
         brandKit: false,
         rerun: false,
@@ -140,6 +143,7 @@ export async function taskSpec(kind: TaskKind, projectId: string, workspace: str
         tools: [...readTools(workspace, projectId), ...writeOnly(workspace, projectId, "02_work/highlights.json")].join(
           ",",
         ),
+        files: ["highlights.json"],
         resume: false,
         brandKit: false,
         rerun: false,

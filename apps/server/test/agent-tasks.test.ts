@@ -83,6 +83,55 @@ describe("highlights task", () => {
   });
 });
 
+describe("a task touches only its own file", () => {
+  const editsFile = (s: { project: string }) => join(s.project, "02_work", "edits.json");
+  const userEdit = JSON.stringify({ removed: [{ start: 1, end: 2 }], restored: [], captionText: [] });
+
+  it("keeps a user's edit made while Claude worked when the task is rejected", async () => {
+    // Scenario: the user moves the Encuadre slider during "Elegir con Claude"; the rejected task must not wipe it.
+    const s = await withCandidates();
+    await s.setScript({
+      writes: [
+        { path: `projects/${s.id}/02_work/edits.json`, content: userEdit },
+        { path: `projects/${s.id}/02_work/highlights.json`, content: "{nope" },
+      ],
+    });
+    const card = (await s.agents.task(s.id, "highlights"))!;
+    expect(card.run).toBe("failed");
+    expect(card.changed).toEqual(["highlights.json"]);
+    expect(await readFile(editsFile(s), "utf8")).toBe(userEdit);
+    await expect(readFile(s.file, "utf8")).rejects.toThrow();
+  });
+
+  it("does not fail a task that wrote nothing just because the user edited something meanwhile", async () => {
+    const s = await withCandidates();
+    await s.setScript({ writes: [{ path: `projects/${s.id}/02_work/edits.json`, content: userEdit }] });
+    const card = (await s.agents.task(s.id, "highlights"))!;
+    expect(card.error).toBeNull();
+    expect(card.changed).toEqual([]);
+  });
+
+  it("Deshacer on a task card restores only that task's file", async () => {
+    const s = await withCandidates();
+    await s.writes({ picks: [pick("c1", 1, 4)], approved: false });
+    const card = (await s.agents.task(s.id, "highlights"))!;
+    // Written after the task (e.g. Generar copy): must survive undoing the picks.
+    const copy = join(s.project, "02_work", "copy.json");
+    await writeFile(copy, "{}");
+    await s.json(`/api/projects/${s.id}/cards/${card.id}/undo`, "POST", {});
+    await expect(readFile(s.file, "utf8")).rejects.toThrow();
+    expect(await readFile(copy, "utf8")).toBe("{}");
+  });
+
+  it("refuses manual picks while Claude is choosing them", async () => {
+    const s = await withCandidates();
+    await s.writes({ picks: [pick("c1", 1, 4)], approved: false });
+    const running = s.agents.task(s.id, "highlights");
+    expect((await s.json(`/api/projects/${s.id}/highlights/fallback`, "POST", {})).status).toBe(409);
+    await running;
+  });
+});
+
 describe("highlights task on a short video", () => {
   it("asks for every candidate when there are fewer than three, instead of an impossible count", async () => {
     // Real run on a 98 s ride: 2 candidates, the prompt asked for 3–5 and Claude refused to write anything.

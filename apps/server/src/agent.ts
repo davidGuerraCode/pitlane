@@ -4,7 +4,7 @@ import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
-import { diff, readState, restore, snapshot, updateState } from "@pitlane/pipeline";
+import { diff, readState, restore, restoreFiles, snapshot, updateState } from "@pitlane/pipeline";
 import type { ProjectJobs } from "./jobs.ts";
 import { type TaskKind, taskSpec } from "./tasks.ts";
 
@@ -13,6 +13,8 @@ export type ResultCard = {
   snapshotId: string;
   summary: string;
   changed: string[];
+  /** A task's own files: Deshacer restores only these. Absent for chat turns (the whole snapshot). */
+  files?: string[];
   run: "ok" | "failed" | "none";
   error: string | null;
   status: "pending" | "approved" | "undone";
@@ -87,6 +89,8 @@ export type TurnSpec = {
   rerun: boolean;
   /** After the turn, when files changed: a Spanish error makes the card fail and puts the files back. */
   check?: (projectDir: string, changed: string[]) => Promise<string | null>;
+  /** The only files a task may write, as `diff` names them; null/absent for chat turns. */
+  files?: string[];
   /** After accepted changes (e.g. refresh the text next to the final video). */
   after?: (projectDir: string) => Promise<unknown>;
 };
@@ -130,21 +134,18 @@ export class Agents {
 
   /** A one-shot job (e.g. pick highlights) that may write only its own file, checked before it is kept. */
   task(projectId: string, kind: TaskKind): Promise<ResultCard | null> {
-    const existing = this.running.get(projectId);
-    if (existing) return existing;
-    return taskSpec(kind, projectId, this.workspace).then(
-      (spec) => this.start(projectId, spec),
-      (e: unknown) => {
-        this.emit(projectId, { type: "error", message: e instanceof Error ? e.message : String(e) });
-        return null;
-      },
-    );
+    return this.start(projectId, taskSpec(kind, projectId, this.workspace));
   }
 
-  private start(projectId: string, spec: TurnSpec): Promise<ResultCard | null> {
+  /** The project is busy from the first moment (also while the spec is built), so a second start waits on it. */
+  private start(projectId: string, spec: TurnSpec | Promise<TurnSpec>): Promise<ResultCard | null> {
     const existing = this.running.get(projectId);
-    if (existing) return existing;
-    const p = this.runTurn(projectId, spec)
+    if (existing) {
+      if (spec instanceof Promise) spec.catch(() => {});
+      return existing;
+    }
+    const p = Promise.resolve(spec)
+      .then((s) => this.runTurn(projectId, s))
       .catch((e: unknown) => {
         // Never let a failed turn reject: routes fire turns without awaiting them.
         this.emit(projectId, {
@@ -175,7 +176,8 @@ export class Agents {
     const card = (await this.cards(projectId)).find((c) => c.id === cardId);
     if (!card) return null;
     if (status === "undone") {
-      await restore(this.dir(projectId), card.snapshotId);
+      if (card.files) await restoreFiles(this.dir(projectId), card.snapshotId, card.files);
+      else await restore(this.dir(projectId), card.snapshotId);
       void this.jobs.enqueue(projectId, {});
     }
     const updated = { ...card, status };
@@ -273,12 +275,15 @@ export class Agents {
       });
     }
 
-    const changed = await diff(dir, snapshotId);
+    // A task owns its files: what the user changed meanwhile neither triggers its check nor is rolled back.
+    const all = await diff(dir, snapshotId);
+    const changed = spec.files ? all.filter((f) => spec.files!.includes(f)) : all;
     let run: ResultCard["run"] = "none";
     let error: string | null = null;
     const rejected = changed.length > 0 && spec.check ? await spec.check(dir, changed) : null;
     if (rejected) {
-      await restore(dir, snapshotId);
+      if (spec.files) await restoreFiles(dir, snapshotId, spec.files);
+      else await restore(dir, snapshotId);
       run = "failed";
       error = rejected;
     } else if (changed.length > 0 && spec.after) {
@@ -295,6 +300,7 @@ export class Agents {
       snapshotId,
       summary,
       changed,
+      ...(spec.files ? { files: spec.files } : {}),
       run,
       error,
       status: "pending",

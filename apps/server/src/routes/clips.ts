@@ -48,6 +48,7 @@ export function clipRoutes(workspace: string, agents: Agents) {
   });
 
   app.post("/:id/highlights/fallback", async (c) => {
+    if (agents.busy(c.req.param("id"))) return c.json({ error: "el agente sigue trabajando" }, 409);
     const dir = c.get("dir");
     const cs = await candidates(dir);
     if (!cs) return c.json({ error: NO_CANDIDATES }, 409);
@@ -57,6 +58,7 @@ export function clipRoutes(workspace: string, agents: Agents) {
   });
 
   app.put("/:id/highlights", async (c) => {
+    if (agents.busy(c.req.param("id"))) return c.json({ error: "el agente sigue trabajando" }, 409);
     const dir = c.get("dir");
     const cs = await candidates(dir);
     if (!cs) return c.json({ error: NO_CANDIDATES }, 409);

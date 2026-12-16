@@ -25,6 +25,7 @@ export function copyRoutes(workspace: string, agents: Agents) {
   });
 
   app.put("/:id/copy", async (c) => {
+    if (agents.busy(c.req.param("id"))) return c.json({ error: "el agente sigue trabajando" }, 409);
     const dir = await dirOf(c.req.param("id"));
     if (!dir) return c.json({ error: "proyecto no encontrado" }, 404);
     const parsed = CopySchema.safeParse(await c.req.json().catch(() => null));

@@ -52,6 +52,7 @@ export function storyRoutes(workspace: string, agents: Agents, jobs: ProjectJobs
   });
 
   app.put("/:id/story", async (c) => {
+    if (agents.busy(c.req.param("id"))) return c.json({ error: "el agente sigue trabajando" }, 409);
     const dir = c.get("dir");
     const f = await footageOrNull(dir);
     if (!f) return c.json({ error: NO_MEDIA }, 409);
@@ -65,6 +66,7 @@ export function storyRoutes(workspace: string, agents: Agents, jobs: ProjectJobs
   });
 
   app.post("/:id/story/apply", async (c) => {
+    if (agents.busy(c.req.param("id"))) return c.json({ error: "el agente sigue trabajando" }, 409);
     const dir = c.get("dir");
     const f = await footageOrNull(dir);
     if (!f) return c.json({ error: NO_MEDIA }, 409);

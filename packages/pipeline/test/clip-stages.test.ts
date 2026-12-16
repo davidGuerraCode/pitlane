@@ -106,6 +106,15 @@ describe("clip ingest", () => {
     expect(state.stages.ingest?.error).toContain("el video original del proyecto padre ya no está");
   });
 
+  it("says the parent's video is gone even when the clip was already ingested", async () => {
+    // Without this, ingest stayed "done" and preview/render failed later with a raw ffmpeg "No such file".
+    const { parent, clip } = await parentWithClip();
+    expect((await runPipeline(clip, [ingestStage], { retries: 0 })).stages.ingest?.status).toBe("done");
+    await rm(join(parent, "01_raw", "ride.mp4"));
+    const state = await runPipeline(clip, [ingestStage], { retries: 0 });
+    expect(state.stages.ingest?.error).toContain("el video original del proyecto padre ya no está");
+  });
+
   it("asks to process the parent first when it has no media yet", async () => {
     const { parent, clip } = await parentWithClip();
     await rm(join(parent, "02_work", "media.json"));

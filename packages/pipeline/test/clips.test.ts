@@ -49,19 +49,22 @@ describe("createClips", () => {
     expect(await parentOf(p.dir)).toBeNull();
   });
 
-  it("never duplicates a clip and leaves an edited clip alone when run again", async () => {
+  it("never duplicates a clip, leaves edited clips alone, and makes clips for new picks", async () => {
     const p = await parent();
     await p.write("highlights.json", approved([pick(1, 60), pick(2, 400), pick(3, 900)]));
     const first = await createClips(p.root, p.dir);
     const edits = join(first.created[1]!, "02_work", "edits.json");
     await writeFile(edits, '{"removed":[{"start":410,"end":412}]}');
-    // The parent is re-analysed and the user approves different picks.
-    await p.write("highlights.json", approved([pick(1, 70), pick(2, 500), pick(3, 950)]));
+    // Same picks again: nothing new.
+    expect((await createClips(p.root, p.dir)).created).toEqual([]);
+    // The user drops pick 1 and Claude adds a new moment: the kept pick maps to its clip, the new one gets a clip.
+    await p.write("highlights.json", approved([pick(2, 400), pick(3, 900), pick(4, 1100)]));
     const again = await createClips(p.root, p.dir);
-    expect(again.created).toEqual([]);
-    expect(again.existing).toEqual(first.created);
+    expect(again.existing).toEqual([first.created[1], first.created[2]]);
+    expect(again.created).toHaveLength(1);
+    expect(again.created[0]!.endsWith("-clip-4")).toBe(true);
+    expect((await readState(again.created[0]!)).clip?.ranges).toEqual([{ start: 1100, end: 1130 }]);
     expect(await readFile(edits, "utf8")).toBe('{"removed":[{"start":410,"end":412}]}');
-    expect((await readState(first.created[1]!)).clip?.ranges).toEqual([{ start: 400, end: 430 }]);
   });
 
   it("asks for approval before creating clips", async () => {
