@@ -25,24 +25,34 @@ export function lutFilter(grade: Grade): string {
     .join(",");
 }
 
-/** Log footage is ≥10-bit; an 8-bit file from a log camera is a graded export and must not get the log LUT. */
+/** HDR transfers: footage in these is HLG/PQ video, never log, even from a camera that can shoot log. */
+const HDR_TRANSFERS = ["arib-std-b67", "smpte2084"];
+
+/**
+ * Log footage is ≥10-bit and not HDR-tagged. An 8-bit file from a log camera is a graded export, and a HLG/PQ file is
+ * the camera's HDR mode: neither must get the log LUT.
+ */
 export function gradeFor(
   media: Media,
   brand: Pick<Brand, "cameras" | "creativeLut">,
   resolve: (p: string) => string,
 ): { grade: Grade; warning: string | null } {
   const rule = brand.cameras.find((c) => c.id === media.camera);
-  const isLog = media.bitDepth >= 10;
+  const hdr = HDR_TRANSFERS.includes(media.transfer ?? "");
+  const isLog = media.bitDepth >= 10 && !hdr;
   return {
     grade: {
       camera: media.camera,
       technicalLut: rule && isLog ? resolve(rule.technicalLut) : null,
       creativeLut: brand.creativeLut ? resolve(brand.creativeLut) : null,
     },
-    warning:
-      rule && !isLog
-        ? `${media.camera}: el video es de ${media.bitDepth} bits, parece ya graduado; no se aplica el LUT log`
-        : null,
+    warning: !rule
+      ? null
+      : hdr
+        ? `${media.camera}: el video es HDR (${media.transfer}), no log; no se aplica el LUT log`
+        : !isLog
+          ? `${media.camera}: el video es de ${media.bitDepth} bits, parece ya graduado; no se aplica el LUT log`
+          : null,
   };
 }
 
