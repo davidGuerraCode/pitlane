@@ -5,7 +5,7 @@ import { run } from "../exec.ts";
 import { readJson, writeJson } from "../io.ts";
 import { presetSkip } from "../presets.ts";
 import type { Stage, StageContext } from "../runner.ts";
-import { CutsSchema } from "../schemas.ts";
+import { type ClipInfo, type Cuts, CutsSchema, type Edits } from "../schemas.ts";
 import { readState } from "../state.ts";
 import { parseAutoEditorV1, planCuts } from "./cuts-plan.ts";
 import { loadMedia, mediaFile } from "./ingest.ts";
@@ -16,6 +16,24 @@ export const loadCuts = (ctx: StageContext) => readJson(cutsFile(ctx), CutsSchem
 
 /** A clip's ranges as a stage input; nothing for a project that is not a clip (keeps its hash unchanged). */
 export const clipInput = (clip: { ranges: unknown } | null) => (clip ? [JSON.stringify(clip.ranges)] : []);
+
+/**
+ * The automatic plan with the user's edits applied, limited to this project's footage (a clip's ranges, an applied
+ * story). The untranscribed-audio report is limited the same way, so a clip only warns about its own seconds.
+ */
+export function finalCuts(auto: Cuts, edits: Edits, clip: ClipInfo | null): Cuts {
+  const keep = footageKeep(applyEditsToKeep(auto.keep, edits), clip, edits);
+  return {
+    ...auto,
+    keep,
+    removed: [
+      ...auto.removed.filter((r) => !edits.restored.some((x) => x.start < r.range.end && x.end > r.range.start)),
+      ...edits.removed.map((range) => ({ range, reason: "manual" as const })),
+    ].sort((a, b) => a.range.start - b.range.start),
+    outputDurationSec: keep.reduce((s, k) => s + (k.end - k.start), 0),
+    untranscribed: footageKeep(auto.untranscribed, clip, edits),
+  };
+}
 
 export const cutSilencesStage: Stage = {
   name: "cut-silences",
@@ -49,17 +67,7 @@ export const cutSilencesStage: Stage = {
       durationSec: media.durationSec,
       fillers: ctx.brand.brand.fillers,
     });
-    const edits = await loadEdits(ctx);
-    const keep = footageKeep(applyEditsToKeep(auto.keep, edits), (await readState(ctx.projectDir)).clip, edits);
-    const cuts = {
-      ...auto,
-      keep,
-      removed: [
-        ...auto.removed.filter((r) => !edits.restored.some((x) => x.start < r.range.end && x.end > r.range.start)),
-        ...edits.removed.map((range) => ({ range, reason: "manual" as const })),
-      ].sort((a, b) => a.range.start - b.range.start),
-      outputDurationSec: keep.reduce((s, k) => s + (k.end - k.start), 0),
-    };
+    const cuts = finalCuts(auto, await loadEdits(ctx), (await readState(ctx.projectDir)).clip);
     if (cuts.untranscribed.length > 0) {
       const total = cuts.untranscribed.reduce((t, r) => t + (r.end - r.start), 0);
       const where = cuts.untranscribed.map((r) => `${r.start.toFixed(1)}–${r.end.toFixed(1)} s`).join(", ");
