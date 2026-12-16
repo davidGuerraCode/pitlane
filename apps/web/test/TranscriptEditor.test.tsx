@@ -5,7 +5,7 @@ import { TranscriptEditor } from "../src/components/TranscriptEditor.tsx";
 
 const w = (text: string, start: number, end: number): Word => ({ text, start, end, probability: 1 });
 const words = [w("Hola", 0, 0.4), w("a", 0.4, 0.5), w("todos,", 0.5, 0.9), w("bienvenidos", 1.2, 1.8)];
-const none: Edits = { removed: [], restored: [], captionText: [] };
+const none: Edits = { removed: [], restored: [], captionText: [], reframe: { offsetX: 0 }, storyRanges: null };
 
 describe("TranscriptEditor", () => {
   beforeEach(() => vi.useFakeTimers());

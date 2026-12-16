@@ -1,17 +1,21 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { applyEditsToKeep, editsInput, loadEdits } from "../edits.ts";
+import { applyEditsToKeep, editsInput, footageKeep, loadEdits } from "../edits.ts";
 import { run } from "../exec.ts";
 import { readJson, writeJson } from "../io.ts";
 import { presetSkip } from "../presets.ts";
 import type { Stage, StageContext } from "../runner.ts";
 import { CutsSchema } from "../schemas.ts";
+import { readState } from "../state.ts";
 import { parseAutoEditorV1, planCuts } from "./cuts-plan.ts";
 import { loadMedia, mediaFile } from "./ingest.ts";
 import { loadTranscript, transcriptFile } from "./transcribe.ts";
 
 export const cutsFile = (ctx: StageContext) => join(ctx.paths.work, "cuts.json");
 export const loadCuts = (ctx: StageContext) => readJson(cutsFile(ctx), CutsSchema);
+
+/** A clip's ranges as a stage input; nothing for a project that is not a clip (keeps its hash unchanged). */
+export const clipInput = (clip: { ranges: unknown } | null) => (clip ? [JSON.stringify(clip.ranges)] : []);
 
 export const cutSilencesStage: Stage = {
   name: "cut-silences",
@@ -23,6 +27,7 @@ export const cutSilencesStage: Stage = {
       { file: transcriptFile(ctx) },
       ctx.brand.brand.fillers.join("|"),
       await editsInput(ctx),
+      ...clipInput((await readState(ctx.projectDir)).clip),
     ];
   },
   async run(ctx) {
@@ -45,7 +50,7 @@ export const cutSilencesStage: Stage = {
       fillers: ctx.brand.brand.fillers,
     });
     const edits = await loadEdits(ctx);
-    const keep = applyEditsToKeep(auto.keep, edits);
+    const keep = footageKeep(applyEditsToKeep(auto.keep, edits), (await readState(ctx.projectDir)).clip, edits);
     const cuts = {
       ...auto,
       keep,

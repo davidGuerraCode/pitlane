@@ -1,6 +1,17 @@
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { createProject, importRaw, projectStatus, readState, type Stage } from "@pitlane/pipeline";
+import {
+  type Cuts,
+  createProject,
+  type Edits,
+  footageKeep,
+  importRaw,
+  type Media,
+  NO_EDITS,
+  projectStatus,
+  readState,
+  type Stage,
+} from "@pitlane/pipeline";
 import { Hono } from "hono";
 import { z } from "zod";
 import { projectDirOf } from "../projects.ts";
@@ -11,7 +22,7 @@ const NewProject = z.object({
   language: z.enum(["es", "en"]).default("es"),
 });
 const Import = z.object({ path: z.string().min(1), mode: z.enum(["copy", "link"]).default("copy") });
-const DECISIONS = ["media", "transcript", "cuts", "captions", "grade", "audio", "edits"] as const;
+const DECISIONS = ["media", "transcript", "cuts", "captions", "grade", "audio", "edits", "reframe"] as const;
 
 async function readOptionalJson(file: string): Promise<unknown> {
   try {
@@ -31,7 +42,10 @@ export function projectRoutes(workspace: string, stages: Stage[]) {
       const dir = await projectDirOf(workspace, id);
       if (!dir) continue;
       const st = await readState(dir);
-      list.push({ id, title: st.title, preset: st.preset, createdAt: st.createdAt });
+      // A clip's video is its parent's; otherwise a project with an empty 01_raw is still only an idea.
+      const raw = await readdir(join(dir, "01_raw")).catch(() => [] as string[]);
+      const hasVideo = !!st.clip || raw.some((f) => !f.startsWith("."));
+      list.push({ id, title: st.title, preset: st.preset, createdAt: st.createdAt, clip: st.clip, hasVideo });
     }
     return c.json(list);
   });
@@ -51,9 +65,18 @@ export function projectRoutes(workspace: string, stages: Stage[]) {
         DECISIONS.map(async (d) => [d, await readOptionalJson(join(dir, "02_work", `${d}.json`))] as const),
       ),
     );
+    const state = await readState(dir);
+    const media = decisions.media as Media | null;
+    // What the preview plays: the cut timeline, or for skipped cuts (rides) the clip's ranges and applied story.
+    const keep =
+      (decisions.cuts as Cuts | null)?.keep ??
+      (media
+        ? footageKeep([{ start: 0, end: media.durationSec }], state.clip, (decisions.edits as Edits | null) ?? NO_EDITS)
+        : null);
     return c.json({
       id: c.req.param("id"),
-      state: await readState(dir),
+      state,
+      keep,
       status: await projectStatus(dir, stages),
       ...decisions,
     });

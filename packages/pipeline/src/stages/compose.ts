@@ -1,18 +1,23 @@
 import { access, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { renderOverlay } from "@pitlane/render";
+import { writeFinalTexts } from "../copy.ts";
+import { footageKeep, loadEdits } from "../edits.ts";
 import { run } from "../exec.ts";
 import { snapshot } from "../history.ts";
 import { readJsonIfExists, sourceFile } from "../io.ts";
+import { cropXExpr, toOutputKeyframes } from "../reframe/crop.ts";
 import { computeInputHash, type Stage, type StageContext } from "../runner.ts";
 import { type AudioPlan, type Cuts, CutsSchema, type Grade, GradeSchema, type Media } from "../schemas.ts";
 import { type HashPart, hashInputs, readState, updateState } from "../state.ts";
+import { renderThumbnail, thumbnailTitle } from "../thumbnail.ts";
 import { audioFile, audioFilter, audioStage, loadAudio } from "./audio.ts";
 import { captionsFile, captionsStage, loadCaptions, outputDuration } from "./captions.ts";
 import { colorStage, gradeFile, lutFilter } from "./color.ts";
-import { cutSilencesStage, cutsFile } from "./cut-silences.ts";
+import { clipInput, cutSilencesStage, cutsFile } from "./cut-silences.ts";
 import { snapKeep } from "./cuts-plan.ts";
 import { ingestStage, loadMedia, mediaFile } from "./ingest.ts";
+import { loadReframe, reframeFile } from "./reframe.ts";
 import { transcribeStage } from "./transcribe.ts";
 
 export const OUT_W = 1080;
@@ -30,6 +35,8 @@ export interface GraphOptions {
   out: string;
   /** Where the caller writes `filterScript`; passed to ffmpeg as `-/filter_complex`. */
   scriptPath: string;
+  /** ffmpeg crop x expression (reframe track + manual offset); null = centered. */
+  cropX?: string | null;
 }
 
 const num = (n: number) => Number(n.toFixed(6)).toString();
@@ -49,7 +56,7 @@ export function buildGraph(o: GraphOptions): { args: string[]; filterScript: str
     "setpts=N/FRAME_RATE/TB",
     ...(lut ? [lut] : []),
     `scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase`,
-    `crop=${OUT_W}:${OUT_H}`,
+    o.cropX ? `crop=${OUT_W}:${OUT_H}:x='${o.cropX}'` : `crop=${OUT_W}:${OUT_H}`,
     "setsar=1",
   ].join(",");
   const post = o.quality === "preview" ? ",scale=540:960" : "";
@@ -118,8 +125,9 @@ export function buildGraph(o: GraphOptions): { args: string[]; filterScript: str
 async function loadCutsOrWhole(ctx: StageContext, media: Media): Promise<Cuts> {
   const cuts = await readJsonIfExists(cutsFile(ctx), CutsSchema);
   if (cuts) return cuts;
-  const whole = { start: 0, end: media.durationSec };
-  return { keep: [whole], removed: [], outputDurationSec: media.durationSec, untranscribed: [] };
+  const { clip } = await readState(ctx.projectDir);
+  const keep = footageKeep([{ start: 0, end: media.durationSec }], clip, await loadEdits(ctx));
+  return { keep, removed: [], outputDurationSec: keep.reduce((s, k) => s + (k.end - k.start), 0), untranscribed: [] };
 }
 
 async function loadGradeOrNone(ctx: StageContext, media: Media): Promise<Grade> {
@@ -135,6 +143,10 @@ const exists = (f: string) =>
 
 /** Everything that changes the picture or sound of the reel. */
 async function composeInputs(ctx: StageContext): Promise<HashPart[]> {
+  const {
+    storyRanges,
+    reframe: { offsetX },
+  } = await loadEdits(ctx);
   const grade = await loadGradeOrNone(ctx, await loadMedia(ctx));
   const audio = await loadAudio(ctx);
   const font = ctx.brand.captionStyle.fontFile ? ctx.brand.resolve(ctx.brand.captionStyle.fontFile) : null;
@@ -153,6 +165,12 @@ async function composeInputs(ctx: StageContext): Promise<HashPart[]> {
     )),
     ...files.map((file) => ({ file })),
     JSON.stringify(ctx.brand.captionStyle),
+    // Without cuts.json the footage is the clip's ranges and the applied story (added only when set).
+    ...clipInput((await readState(ctx.projectDir)).clip),
+    ...(storyRanges ? [JSON.stringify(storyRanges)] : []),
+    // Reframe track and manual offset, only when present (centered projects keep their hash).
+    ...((await exists(reframeFile(ctx))) ? [{ file: reframeFile(ctx) }] : []),
+    ...(offsetX !== 0 ? [`offsetX:${offsetX}`] : []),
   ];
 }
 
@@ -194,6 +212,11 @@ async function compose(ctx: StageContext, quality: GraphOptions["quality"], out:
     ? await ensureOverlay(ctx, outputDuration(cuts.keep, media.fps), media.fps)
     : null;
   const scriptPath = join(ctx.paths.work, `graph-${quality}.txt`);
+  const track = (await loadReframe(ctx))?.keyframes ?? [];
+  const cropX = cropXExpr(
+    toOutputKeyframes(track, snapKeep(cuts.keep, media.fps)),
+    (await loadEdits(ctx)).reframe.offsetX,
+  );
   const g = buildGraph({
     media,
     cuts,
@@ -204,6 +227,7 @@ async function compose(ctx: StageContext, quality: GraphOptions["quality"], out:
     music: audio.music?.file ?? null,
     out,
     scriptPath,
+    cropX,
   });
   await writeFile(scriptPath, g.filterScript);
   await run("ffmpeg", g.args, { log: ctx.log });
@@ -256,7 +280,8 @@ export const renderStage: Stage = {
   version: 1,
   async inputs(ctx) {
     const { review } = await readState(ctx.projectDir);
-    return [...(await composeInputs(ctx)), JSON.stringify(review)];
+    // The cover's title (YouTube copy, clip or project title) is part of the render.
+    return [...(await composeInputs(ctx)), JSON.stringify(review), `title:${await thumbnailTitle(ctx)}`];
   },
   async run(ctx) {
     const { review } = await readState(ctx.projectDir);
@@ -268,28 +293,13 @@ export const renderStage: Stage = {
     const thumb = join(ctx.paths.final, `${name}.jpg`);
     await compose(ctx, "final", out);
     const media = await loadMedia(ctx);
-    const cuts = await loadCutsOrWhole(ctx, media);
-    await run(
-      "ffmpeg",
-      [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-y",
-        "-ss",
-        num(Math.min(1, outputDuration(cuts.keep, media.fps) / 2)),
-        "-i",
-        out,
-        "-frames:v",
-        "1",
-        "-q:v",
-        "2",
-        thumb,
-      ],
-      {
-        log: ctx.log,
-      },
-    );
-    return [out, thumb];
+    await renderThumbnail(ctx, {
+      keep: snapKeep((await loadCutsOrWhole(ctx, media)).keep, media.fps),
+      grade: await loadGradeOrNone(ctx, media),
+      track: (await loadReframe(ctx))?.keyframes ?? [],
+      offsetX: (await loadEdits(ctx)).reframe.offsetX,
+      out: thumb,
+    });
+    return [out, thumb, ...(await writeFinalTexts(ctx.projectDir))];
   },
 };

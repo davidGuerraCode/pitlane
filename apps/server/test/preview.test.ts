@@ -41,7 +41,13 @@ describe("volver a vN", () => {
   it("restores the decisions of an earlier preview and re-runs", async () => {
     const s = await project();
     const snap = await snapshot(s.dir, "v1");
-    await saveEdits(s.dir, { removed: [{ start: 1, end: 2 }], restored: [], captionText: [] });
+    await saveEdits(s.dir, {
+      removed: [{ start: 1, end: 2 }],
+      restored: [],
+      captionText: [],
+      reframe: { offsetX: 0 },
+      storyRanges: null,
+    });
     expect((await s.json(`/api/projects/${s.id}/restore`, "POST", { snapshotId: snap })).status).toBe(202);
     await s.jobs.idle(s.id);
     const p = (await (await s.req(`/api/projects/${s.id}`)).json()) as { edits: unknown };

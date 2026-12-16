@@ -5,8 +5,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createProject, importRaw, initWorkspace } from "../../src/workspace.ts";
 
-const SCRIPT = resolve(import.meta.dirname, "../../../../scripts/make-fixture.sh");
-const CACHE = join(tmpdir(), "pitlane-fixture");
+const SCRIPTS = resolve(import.meta.dirname, "../../../../scripts");
+const SCRIPT = join(SCRIPTS, "make-fixture.sh");
+/** CI points this at a cached directory so the 20-minute ride is generated once. */
+const CACHE = process.env.PITLANE_FIXTURE_CACHE ?? join(tmpdir(), "pitlane-fixture");
 
 /** Generated once per machine (say + ffmpeg); ~11 s Spanish talking-head clip. */
 export function fixtureClip(): string {
@@ -14,6 +16,16 @@ export function fixtureClip(): string {
   if (!existsSync(out)) {
     mkdirSync(CACHE, { recursive: true });
     execFileSync(SCRIPT, [out]);
+  }
+  return out;
+}
+
+/** Generated once per machine (~75 s): a 20-minute 1080p ride with three loud, fast moments. */
+export function longRide(): string {
+  const out = join(CACHE, "long-ride.mp4");
+  if (!existsSync(out)) {
+    mkdirSync(CACHE, { recursive: true });
+    execFileSync(join(SCRIPTS, "make-long-ride.sh"), [out]);
   }
   return out;
 }

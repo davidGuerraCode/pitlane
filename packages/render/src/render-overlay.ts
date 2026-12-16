@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { bundle } from "@remotion/bundler";
-import { renderMedia, selectComposition } from "@remotion/renderer";
+import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import type { Captions } from "../../pipeline/src/schemas.ts";
 import type { OverlayProps } from "./CaptionsOverlay.tsx";
+import type { ThumbnailProps } from "./Thumbnail.tsx";
 
 const COMPOSITION_ID = "CaptionsOverlay";
 let bundled: Promise<string> | null = null;
@@ -53,6 +54,33 @@ export async function renderOverlay(opts: {
     pixelFormat: "yuva444p10le",
     imageFormat: "png",
     outputLocation: opts.out,
+    logLevel: "error",
+  });
+}
+
+/** Cover jpg: the hook frame (PNG file) with the title in the brand caption style. */
+export async function renderThumbnail(opts: {
+  framePng: string;
+  title: string;
+  style: Captions["style"];
+  fontPath?: string;
+  out: string;
+}): Promise<void> {
+  const url = await serveUrl();
+  const inputProps: ThumbnailProps = {
+    frame: `data:image/png;base64,${(await readFile(opts.framePng)).toString("base64")}`,
+    title: opts.title,
+    style: opts.style,
+    fontDataUrl: await fontDataUrl(opts.fontPath ?? ""),
+  };
+  const composition = await selectComposition({ serveUrl: url, id: "Thumbnail", inputProps });
+  await renderStill({
+    serveUrl: url,
+    composition,
+    inputProps,
+    output: opts.out,
+    imageFormat: "jpeg",
+    jpegQuality: 90,
     logLevel: "error",
   });
 }

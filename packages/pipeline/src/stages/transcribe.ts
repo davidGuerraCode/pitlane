@@ -1,15 +1,16 @@
 import { join, resolve } from "node:path";
+import { parentOf } from "../clips.ts";
 import { run } from "../exec.ts";
 import { readJson, writeJson } from "../io.ts";
 import { presetSkip } from "../presets.ts";
 import type { Stage, StageContext } from "../runner.ts";
-import { TranscriptSchema } from "../schemas.ts";
+import { type Range, type Transcript, TranscriptSchema } from "../schemas.ts";
 import { readState } from "../state.ts";
 import { loadMedia, mediaFile } from "./ingest.ts";
 
 export const DEFAULT_WHISPER_MODEL = "mlx-community/whisper-large-v3-turbo";
 
-const workersDir = () => process.env.PITLANE_WORKERS_DIR ?? resolve(import.meta.dirname, "../../../../workers");
+export const workersDir = () => process.env.PITLANE_WORKERS_DIR ?? resolve(import.meta.dirname, "../../../../workers");
 const model = () => process.env.PITLANE_WHISPER_MODEL ?? DEFAULT_WHISPER_MODEL;
 
 export const transcriptFile = (ctx: StageContext) => join(ctx.paths.work, "transcript.json");
@@ -25,13 +26,29 @@ export function transcribeArgs(ctx: StageContext, audio: string, out: string, la
   return args;
 }
 
+/** A clip's transcript: the parent's words that lie entirely inside its ranges (times stay in source seconds). */
+export function sliceTranscript(t: Transcript, ranges: Range[]): Transcript {
+  const inside = (start: number, end: number) => ranges.some((r) => start >= r.start && end <= r.end);
+  return {
+    ...t,
+    words: t.words.filter((w) => inside(w.start, w.end)),
+    dropped: t.dropped.filter((d) => inside(d.start, d.end)),
+  };
+}
+
+async function parentTranscript(ctx: StageContext): Promise<string> {
+  const parent = await parentOf(ctx.projectDir);
+  return join(parent!, "02_work", "transcript.json");
+}
+
 export const transcribeStage: Stage = {
   name: "transcribe",
   version: 2,
   skip: (ctx) => presetSkip(ctx, "transcribe"),
   async inputs(ctx) {
+    const { language, clip } = await readState(ctx.projectDir);
+    if (clip) return [{ file: await parentTranscript(ctx) }, JSON.stringify(clip.ranges)];
     const media = await loadMedia(ctx);
-    const { language } = await readState(ctx.projectDir);
     return [
       { file: mediaFile(ctx) },
       { file: media.audioWav },
@@ -41,9 +58,14 @@ export const transcribeStage: Stage = {
     ];
   },
   async run(ctx) {
-    const media = await loadMedia(ctx);
     const out = transcriptFile(ctx);
-    const { language } = await readState(ctx.projectDir);
+    const { language, clip } = await readState(ctx.projectDir);
+    if (clip) {
+      const parent = await readJson(await parentTranscript(ctx), TranscriptSchema);
+      await writeJson(out, TranscriptSchema, sliceTranscript(parent, clip.ranges));
+      return [out];
+    }
+    const media = await loadMedia(ctx);
     await run(
       "uv",
       [

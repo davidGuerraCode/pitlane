@@ -56,7 +56,7 @@ function Page({ page, captions, highlighted }: { page: TikTokPage; captions: Cap
 }
 
 /** Block frame capture until the brand font is registered, so no frame uses the fallback font. */
-function useBrandFont(fontDataUrl: string | null): void {
+export function useBrandFont(fontDataUrl: string | null): void {
   const [handle] = useState(() => delayRender("brand font"));
   useEffect(() => {
     if (!fontDataUrl) {

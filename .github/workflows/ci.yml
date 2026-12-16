@@ -44,16 +44,17 @@ jobs:
       - run: uv sync --project workers --locked
       - run: uv run --project workers ruff check workers
       - run: uv run --project workers ruff format --check workers
-      - run: uv run --project workers pytest -q workers/tests
+      - run: uv run --project workers pytest -q -m "not media" workers/tests
 
   media:
     name: Media + end-to-end (macOS)
     needs: [node, python]
     # Apple Silicon: `say` builds the fixture, VideoToolbox encodes proxies/previews, mlx-whisper transcribes.
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       PITLANE_WHISPER_MODEL: mlx-community/whisper-base-mlx
+      PITLANE_FIXTURE_CACHE: ${{ github.workspace }}/.fixture-cache
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
@@ -79,7 +80,13 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: hf-${{ env.PITLANE_WHISPER_MODEL }}
+      - name: Cache the 20-minute synthetic ride
+        uses: actions/cache@v6
+        with:
+          path: .fixture-cache/long-ride.mp4
+          key: long-ride-${{ hashFiles('scripts/make-long-ride.sh') }}
       - run: pnpm install --frozen-lockfile
       - run: uv sync --project workers --locked
+      - run: uv run --project workers pytest -q -m media workers/tests
       - run: pnpm test:media
       - run: pnpm test:e2e

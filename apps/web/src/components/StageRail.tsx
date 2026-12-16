@@ -1,13 +1,17 @@
-import type { StageView } from "@pitlane/pipeline";
+import type { StageName, StageView } from "@pitlane/pipeline";
 
-const LABELS: Record<string, string> = {
+// Every stage needs a Spanish label: typed by stage name so a new stage cannot ship unlabeled.
+const LABELS: Record<StageName, string> = {
   ingest: "Ingesta",
   transcribe: "Transcripción",
+  highlights: "Momentos",
   "cut-silences": "Cortes",
+  reframe: "Encuadre",
   color: "Color",
   captions: "Subtítulos",
   audio: "Audio",
   preview: "Preview",
+  render: "Render",
 };
 
 function badge(s: StageView): { icon: string; cls: string; note: string | null } {
@@ -30,7 +34,7 @@ export function StageRail({ status, onRun }: { status: StageView[]; onRun: (stag
           <li key={s.name} data-testid={`stage-${s.name}`} title={title} className="flex items-center gap-1">
             <span className={`badge badge-sm ${b.cls} gap-1`}>
               {s.status === "running" ? <span className="loading loading-spinner loading-xs" /> : b.icon}
-              {LABELS[s.name] ?? s.name}
+              {LABELS[s.name as StageName] ?? s.name}
               {b.note && <span className="text-[10px] opacity-80">{b.note}</span>}
             </span>
             <button

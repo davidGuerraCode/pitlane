@@ -37,6 +37,6 @@ const VIDEO_EXT = /\.(mov|mp4|m4v|mkv|mts|avi)$/i;
 /** Phase 0: one source clip per project — the first video in 01_raw/ by name. */
 export async function sourceFile(rawDir: string): Promise<string> {
   const files = (await readdir(rawDir)).filter((f) => !f.startsWith(".") && VIDEO_EXT.test(f)).sort();
-  if (files.length === 0) throw new Error("ingest: no video in 01_raw/");
+  if (files.length === 0) throw new Error("no hay video en 01_raw/: importa un clip para procesar");
   return join(rawDir, files[0]!);
 }

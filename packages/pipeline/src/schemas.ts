@@ -4,7 +4,9 @@ import { z } from "zod";
 export const STAGE_NAMES = [
   "ingest",
   "transcribe",
+  "highlights",
   "cut-silences",
+  "reframe",
   "color",
   "captions",
   "audio",
@@ -64,18 +66,21 @@ export const RangeSchema = z
   .refine((r) => r.end > r.start, { message: "range end must be greater than start" });
 export type Range = z.infer<typeof RangeSchema>;
 
-export const CutsSchema = z.object({
-  keep: z.array(RangeSchema).superRefine((keep, ctx) => {
-    for (let i = 1; i < keep.length; i++) {
-      if (keep[i]!.start < keep[i - 1]!.end) {
-        ctx.addIssue({
-          code: "custom",
-          message: `keep ranges must be sorted and non-overlapping (index ${i})`,
-          path: [i],
-        });
-      }
+/** Ranges in source order that do not overlap (what the compose select filter can play). */
+export const SortedRangesSchema = z.array(RangeSchema).superRefine((ranges, ctx) => {
+  for (let i = 1; i < ranges.length; i++) {
+    if (ranges[i]!.start < ranges[i - 1]!.end) {
+      ctx.addIssue({
+        code: "custom",
+        message: `ranges must be sorted and non-overlapping (index ${i})`,
+        path: [i],
+      });
     }
-  }),
+  }
+});
+
+export const CutsSchema = z.object({
+  keep: SortedRangesSchema,
   removed: z.array(z.object({ range: RangeSchema, reason: z.enum(["silence", "filler", "retake", "manual"]) })),
   outputDurationSec: z.number().nonnegative(),
   /** Loud stretches with no transcribed words that were kept as a safeguard (Whisper may have missed speech). */
@@ -111,6 +116,10 @@ export const EditsSchema = z.object({
   restored: z.array(RangeSchema).default([]),
   /** Caption text overrides keyed by the source start (ms) of the caption's word: survives later cuts. */
   captionText: z.array(z.object({ sourceMs: z.number().int().nonnegative(), text: z.string() })).default([]),
+  /** Manual horizontal shift of the 9:16 crop, as a fraction of the source width. */
+  reframe: z.object({ offsetX: z.number().min(-0.5).max(0.5) }).default({ offsetX: 0 }),
+  /** An applied story: the reel keeps only these source spans. */
+  storyRanges: SortedRangesSchema.nullable().default(null),
 });
 export type Edits = z.infer<typeof EditsSchema>;
 
@@ -148,6 +157,112 @@ export const AudioPlanSchema = z.object({
   musicBalanceDb: z.number().default(0),
 });
 export type AudioPlan = z.infer<typeof AudioPlanSchema>;
+
+/** Per-second analysis of the source (pitlane-signals). All series are 0..1, one value per second. */
+export const SignalsSchema = z.object({
+  fps: z.literal(1),
+  durationSec: z.number().positive(),
+  /** Scene-cut times in seconds. */
+  scenes: z.array(z.number().nonnegative()),
+  motion: z.array(z.number().min(0).max(1)),
+  energy: z.array(z.number().min(0).max(1)),
+});
+export type Signals = z.infer<typeof SignalsSchema>;
+
+export const CandidateSchema = z.object({
+  id: z.string(),
+  start: z.number().nonnegative(),
+  end: z.number().nonnegative(),
+  score: z.number().min(0).max(1),
+  reasons: z.array(z.string()),
+});
+export type Candidate = z.infer<typeof CandidateSchema>;
+
+export const CandidatesSchema = z.object({ candidates: z.array(CandidateSchema) });
+export type Candidates = z.infer<typeof CandidatesSchema>;
+
+export const HighlightsSchema = z.object({
+  picks: z
+    .array(
+      z.object({
+        candidateId: z.string(),
+        start: z.number().nonnegative(),
+        end: z.number().nonnegative(),
+        /** Words for the first 3 s. */
+        hook: z.string().trim().min(1).max(90),
+        title: z.string().trim().min(1).max(60),
+      }),
+    )
+    .min(1)
+    .max(5),
+  approved: z.boolean(),
+});
+export type Highlights = z.infer<typeof HighlightsSchema>;
+
+export const StoryRoleSchema = z.enum(["gancho", "inicio", "desarrollo", "climax", "cierre"]);
+
+export const StorySchema = z.object({
+  title: z.string().trim().min(1).max(60),
+  logline: z.string().trim().min(1).max(140),
+  beats: z
+    .array(
+      z.object({
+        role: StoryRoleSchema,
+        start: z.number().nonnegative(),
+        end: z.number().nonnegative(),
+        onScreenText: z.string().max(60),
+        /** Voice-over line to record later. */
+        narration: z.string().nullable(),
+      }),
+    )
+    .min(3)
+    .max(8),
+  approved: z.boolean(),
+});
+export type Story = z.infer<typeof StorySchema>;
+
+export const FaceTrackSchema = z.object({
+  fps: z.number().positive(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  samples: z.array(
+    z.object({
+      t: z.number().nonnegative(),
+      /** Normalized to 0..1 of the frame. */
+      boxes: z.array(z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number(), score: z.number() })),
+    }),
+  ),
+});
+export type FaceTrack = z.infer<typeof FaceTrackSchema>;
+
+export const ReframeSchema = z.object({
+  mode: z.enum(["face", "center"]),
+  /** Crop center x as a fraction of the source width, at source time t. */
+  keyframes: z.array(z.object({ t: z.number().nonnegative(), x: z.number().min(0).max(1) })),
+});
+export type Reframe = z.infer<typeof ReframeSchema>;
+
+const hashtags = (max: number) => z.array(z.string().regex(/^[^\s#]+$/, "hashtag sin # ni espacios")).max(max);
+
+export const CopySchema = z.object({
+  instagram: z.object({ caption: z.string().max(2200), hashtags: hashtags(30) }),
+  tiktok: z.object({ caption: z.string().max(2200), hashtags: hashtags(30) }),
+  youtube: z.object({
+    title: z.string().min(1).max(100),
+    description: z.string().max(5000),
+    tags: z.array(z.string()),
+  }),
+});
+export type Copy = z.infer<typeof CopySchema>;
+
+export const ClipInfoSchema = z.object({
+  parentId: z.string().min(1),
+  kind: z.enum(["momento", "historia"]),
+  ranges: SortedRangesSchema.min(1),
+  hook: z.string(),
+  title: z.string(),
+});
+export type ClipInfo = z.infer<typeof ClipInfoSchema>;
 
 export const StageStatusSchema = z.enum(["pending", "running", "done", "approved", "failed", "skipped"]);
 export type StageStatus = z.infer<typeof StageStatusSchema>;
@@ -187,6 +302,8 @@ export const ProjectStateSchema = z.object({
     .nullable(),
   /** Claude Code session of the project's agent chat, resumed on the next turn. */
   agentSessionId: z.string().nullable().default(null),
+  /** Set when this project is a clip of a longer parent project. */
+  clip: ClipInfoSchema.nullable().default(null),
 });
 export type ProjectState = z.infer<typeof ProjectStateSchema>;
 

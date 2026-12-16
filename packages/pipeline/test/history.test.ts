@@ -6,7 +6,13 @@ import { diff, listSnapshots, restore, snapshot } from "../src/history.ts";
 import { readState, writeState } from "../src/state.ts";
 import { emptyProject } from "./helpers/fixture.ts";
 
-const edits = { removed: [{ start: 1, end: 2 }], restored: [], captionText: [] };
+const edits = {
+  removed: [{ start: 1, end: 2 }],
+  restored: [],
+  captionText: [],
+  reframe: { offsetX: 0 },
+  storyRanges: null,
+};
 
 describe("decision snapshots", () => {
   it("restores edits and project settings changed after the snapshot", async () => {

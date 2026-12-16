@@ -118,6 +118,7 @@ export function initialState(title: string, preset: Preset, language: "es" | "en
     stages,
     review: null,
     agentSessionId: null,
+    clip: null,
   };
 }
 
@@ -129,12 +130,14 @@ export async function createProject(
   const base = join(root, "projects", `${date}-${slugify(opts.title) || "proyecto"}`);
   let dir = base;
   for (let n = 2; await exists(dir); n++) dir = `${base}-${n}`;
-  for (const d of PROJECT_DIRS) await mkdir(join(dir, d), { recursive: true });
-  await writeFile(
-    join(dir, "project.yaml"),
-    stringify(initialState(opts.title, opts.preset ?? "reel-hablado", opts.language)),
-  );
+  await createProjectDir(dir, initialState(opts.title, opts.preset ?? "reel-hablado", opts.language));
   return dir;
+}
+
+/** The standard folders and project.yaml at `dir` (which must not exist yet). */
+export async function createProjectDir(dir: string, state: ProjectState): Promise<void> {
+  for (const d of PROJECT_DIRS) await mkdir(join(dir, d), { recursive: true });
+  await writeFile(join(dir, "project.yaml"), stringify(state));
 }
 
 export async function importRaw(projectDir: string, file: string, mode: "copy" | "link"): Promise<string> {

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { sourceFile } from "../src/io.ts";
 import { ProjectStateSchema, STAGE_NAMES } from "../src/schemas.ts";
 import { createProject, importRaw, initWorkspace, projectPaths } from "../src/workspace.ts";
 
@@ -100,5 +101,12 @@ describe("initWorkspace agent context", () => {
     await writeFile(join(root, "CLAUDE.md"), "mis reglas");
     await initWorkspace(root);
     expect(await readFile(join(root, "CLAUDE.md"), "utf8")).toBe("mis reglas");
+  });
+});
+
+describe("a project with only an idea", () => {
+  it("tells the user to import a clip instead of failing with a path error", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "pitlane-raw-"));
+    await expect(sourceFile(dir)).rejects.toThrow("importa un clip para procesar");
   });
 });

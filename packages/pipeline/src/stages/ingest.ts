@@ -1,8 +1,11 @@
+import { access } from "node:fs/promises";
 import { join } from "node:path";
+import { parentOf } from "../clips.ts";
 import { ffprobe, run } from "../exec.ts";
-import { readJson, sourceFile, writeJson } from "../io.ts";
+import { readJson, readJsonIfExists, sourceFile, writeJson } from "../io.ts";
 import type { Stage, StageContext } from "../runner.ts";
 import { type Brand, type Camera, type Media, MediaSchema } from "../schemas.ts";
+import { readState } from "../state.ts";
 
 type ProbeStream = {
   codec_type?: string;
@@ -57,15 +60,34 @@ function rate(r: string | undefined): number {
 export const mediaFile = (ctx: StageContext) => join(ctx.paths.work, "media.json");
 export const loadMedia = (ctx: StageContext) => readJson(mediaFile(ctx), MediaSchema);
 
+const parentMedia = async (ctx: StageContext) => join((await parentOf(ctx.projectDir))!, "02_work", "media.json");
+
+/** A clip plays the parent's proxy and audio: copy its media.json (no new proxy of the long video). */
+async function ingestClip(ctx: StageContext): Promise<string[]> {
+  const raw = await sourceFile(ctx.paths.raw);
+  await access(raw).catch(() => {
+    throw new Error(`el video original del proyecto padre ya no está: ${raw}`);
+  });
+  const media = await readJsonIfExists(await parentMedia(ctx), MediaSchema);
+  if (!media) throw new Error("procesa primero el proyecto padre: aún no tiene proxy ni audio");
+  await writeJson(mediaFile(ctx), MediaSchema, media);
+  return [mediaFile(ctx)];
+}
+
 export const ingestStage: Stage = {
   name: "ingest",
   version: 3,
   async inputs(ctx) {
+    const { clip } = await readState(ctx.projectDir);
+    // The raw link is hashed too (stat follows it): a deleted parent video re-runs ingest, which says so.
+    if (clip)
+      return [{ file: await parentMedia(ctx) }, JSON.stringify(clip.ranges), { file: await sourceFile(ctx.paths.raw) }];
     // Only detection rules matter here; technicalLut belongs to color.
     const rules = ctx.brand.brand.cameras.map(({ id, match }) => ({ id, match }));
     return [{ file: await sourceFile(ctx.paths.raw) }, JSON.stringify(rules)];
   },
   async run(ctx) {
+    if ((await readState(ctx.projectDir)).clip) return ingestClip(ctx);
     const source = await sourceFile(ctx.paths.raw);
     const probe = (await ffprobe(source, ctx.log)) as Probe;
     const video = probe.streams?.find((s) => s.codec_type === "video");
