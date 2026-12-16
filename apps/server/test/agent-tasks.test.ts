@@ -84,6 +84,18 @@ describe("highlights task", () => {
   });
 });
 
+describe("highlights task on a short video", () => {
+  it("asks for every candidate when there are fewer than three, instead of an impossible count", async () => {
+    // Real run on a 98 s ride: 2 candidates, the prompt asked for 3–5 and Claude refused to write anything.
+    const s = await withCandidates();
+    await s.agents.task(s.id, "highlights");
+    const argv = (await s.argv()).at(-1)!;
+    const prompt = argv[argv.indexOf("-p") + 1] ?? argv.find((a) => a.includes("candidates.json"))!;
+    expect(prompt).toContain("los 2 momentos");
+    expect(prompt).not.toMatch(/entre 3 y 5/);
+  });
+});
+
 describe("highlights routes", () => {
   it("picks the best three candidates without Claude", async () => {
     const s = await withCandidates();

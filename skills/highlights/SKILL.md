@@ -14,7 +14,7 @@ description: Use when asked to choose the best moments of a long video for clips
 
 ## How to choose
 
-- 3 to 5 picks, each from a different candidate. Prefer variety (a climb, a view, a moment with people) over the three highest scores if two are alike.
+- 3 to 5 picks, each from a different candidate (every candidate when there are fewer than 3; follow the count in the prompt). Prefer variety (a climb, a view, a moment with people) over the three highest scores if two are alike.
 - A pick may trim its candidate or move an edge by up to 2 s (e.g. to start on the action); never go further: Pitlane rejects it.
 - Talking videos: pick moments with a complete idea (start of a sentence to its payoff), using `transcript.json` word times.
 - Rides: the score already favours engine, motion and cuts; use `reasons` and the signals to avoid three nearly identical stretches.

@@ -1,1 +1,8 @@
-export { LivePreview, type LivePreviewProps, sequencesFor, totalFrames } from "./LivePreview.tsx";
+export {
+  frameToSource,
+  LivePreview,
+  type LivePreviewProps,
+  sequencesFor,
+  sourceToFrame,
+  totalFrames,
+} from "./LivePreview.tsx";

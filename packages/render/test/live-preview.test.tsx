@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cropPosition, sequencesFor } from "../src/LivePreview.tsx";
+import { cropPosition, frameToSource, sequencesFor, sourceToFrame } from "../src/LivePreview.tsx";
 
 describe("sequencesFor", () => {
   it("plays each keep range back to back from its own place in the proxy", () => {
@@ -55,5 +55,24 @@ describe("cropPosition", () => {
       aspect: 16 / 9,
     };
     expect(cropPosition(crop, keep, 30, 90)).toBe("100% 50%");
+  });
+});
+
+describe("frameToSource / sourceToFrame", () => {
+  // Two kept ranges: 10–20 s and 40–50 s, so reel frame 300 (10 s in) is source 40 s.
+  const keep = [
+    { start: 10, end: 20 },
+    { start: 40, end: 50 },
+  ];
+
+  it("places a reel frame at its source time, across a cut", () => {
+    expect(frameToSource(keep, 30, 0)).toBe(10);
+    expect(frameToSource(keep, 30, 315)).toBeCloseTo(40.5);
+  });
+
+  it("seeks a source time inside a cut to the next kept frame", () => {
+    expect(sourceToFrame(keep, 30, 45)).toBe(450);
+    expect(sourceToFrame(keep, 30, 30)).toBe(300);
+    expect(sourceToFrame(keep, 30, 99)).toBe(599);
   });
 });

@@ -122,15 +122,18 @@ export async function taskSpec(kind: TaskKind, projectId: string, workspace: str
         "00_idea/shotlist.md",
         "Escribe la lista de tomas en 00_idea/shotlist.md a partir de 00_idea/guion.md, siguiendo la skill idea.",
       );
-    case "highlights":
+    case "highlights": {
+      const n = (await readJson(join(dir, "02_work", "candidates.json"), CandidatesSchema)).candidates.length;
+      // A short video can have fewer candidates than the usual 3–5 picks: ask for all of them.
+      const count = n < 3 ? `los ${n} momentos` : `entre 3 y ${Math.min(5, n)} momentos`;
       return {
-        prompt:
-          "Elige entre 3 y 5 momentos de 02_work/candidates.json para clips y escribe 02_work/highlights.json siguiendo la skill highlights. No ejecutes nada: Pitlane valida y muestra el resultado.",
+        prompt: `Elige ${count} de 02_work/candidates.json para clips y escribe 02_work/highlights.json siguiendo la skill highlights. No ejecutes nada: Pitlane valida y muestra el resultado.`,
         tools: [...readTools(projectId), ...writeOnly(projectId, "02_work/highlights.json")].join(","),
         resume: false,
         brandKit: false,
         rerun: false,
         check: checkHighlights,
       };
+    }
   }
 }

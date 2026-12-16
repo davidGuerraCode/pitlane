@@ -1,6 +1,7 @@
 import type { Candidates, Highlights } from "@pitlane/pipeline";
 import { useCallback, useEffect, useState } from "react";
 import { createClips, fallbackHighlights, getHighlights, pickHighlights, putHighlights } from "../api.ts";
+import { playhead, usePlayhead } from "../playhead.ts";
 
 const HOOK_MAX = 90;
 const TITLE_MAX = 60;
@@ -32,6 +33,7 @@ export function HighlightsPanel({
   const [clips, setClips] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const now = usePlayhead();
 
   const load = useCallback(() => {
     getHighlights(id).then(
@@ -117,7 +119,16 @@ export function HighlightsPanel({
         </button>
       </div>
 
-      <div className="relative h-20 overflow-hidden rounded-box bg-base-200">
+      {/* Click to move the preview there; the line follows the preview. */}
+      <button
+        type="button"
+        aria-label="Línea de tiempo: mover la vista previa"
+        className="relative block h-20 w-full cursor-pointer overflow-hidden rounded-box bg-base-200"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          if (r.width > 0) playhead.seek(((e.clientX - r.left) / r.width) * durationSec);
+        }}
+      >
         <img src={waveformUrl} alt="" className="absolute inset-0 h-full w-full object-fill opacity-60" />
         {candidates?.candidates.map((c) => (
           <div
@@ -130,18 +141,33 @@ export function HighlightsPanel({
         {draft?.picks.map((p) => (
           <div key={p.candidateId} className="absolute bottom-0 h-1.5 bg-primary" style={bar(p.start, p.end)} />
         ))}
-      </div>
+        {now !== null && (
+          <div
+            className="pointer-events-none absolute inset-y-0 w-0.5 bg-base-content"
+            style={{ left: `${(now / durationSec) * 100}%` }}
+          />
+        )}
+      </button>
 
       {!draft && <p className="text-sm opacity-60">Elige los momentos con Claude o usa los mejores candidatos.</p>}
       {draft && (
         <ol className="space-y-3">
           {draft.picks.map((p, i) => (
-            <li key={p.candidateId} className="card bg-base-200">
+            <li
+              key={p.candidateId}
+              aria-current={now !== null && now >= p.start && now < p.end ? "true" : undefined}
+              className="card bg-base-200 aria-[current=true]:ring-2 aria-[current=true]:ring-primary"
+            >
               <div className="card-body gap-2 p-3">
                 <div className="flex items-center gap-2 text-xs">
-                  <span className="font-mono">
-                    {mmss(p.start)}–{mmss(p.end)} ({Math.round(p.end - p.start)} s)
-                  </span>
+                  <button
+                    type="button"
+                    className="link font-mono"
+                    title="Ver en la vista previa"
+                    onClick={() => playhead.seek(p.start)}
+                  >
+                    {`${mmss(p.start)}–${mmss(p.end)} (${Math.round(p.end - p.start)} s)`}
+                  </button>
                   <span className="join ml-auto">
                     <button
                       type="button"

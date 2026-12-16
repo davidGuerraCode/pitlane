@@ -47,6 +47,26 @@ export function sequencesFor(keep: Range[], fps: number): PreviewSequence[] {
   return out;
 }
 
+/** Source time (s) shown at a frame of the reel. */
+export function frameToSource(keep: Range[], fps: number, frame: number): number {
+  const seqs = sequencesFor(keep, fps);
+  const seq = seqs.find((q) => frame < q.from + q.durationInFrames) ?? seqs.at(-1);
+  if (!seq) return 0;
+  return (seq.trimBefore + Math.min(frame - seq.from, seq.durationInFrames - 1)) / fps;
+}
+
+/** Reel frame that shows a source time; a time the reel cut seeks to the next kept frame (or the last frame). */
+export function sourceToFrame(keep: Range[], fps: number, sec: number): number {
+  const seqs = sequencesFor(keep, fps);
+  const f = Math.round(sec * fps);
+  for (const q of seqs) {
+    if (f < q.trimBefore) return q.from;
+    if (f < q.trimAfter) return q.from + (f - q.trimBefore);
+  }
+  const last = seqs.at(-1);
+  return last ? last.from + last.durationInFrames - 1 : 0;
+}
+
 export const totalFrames = (keep: Range[], fps: number) =>
   Math.max(
     1,
