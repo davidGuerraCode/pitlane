@@ -21,6 +21,7 @@ import { HighlightsPanel } from "../components/HighlightsPanel.tsx";
 import { IdeaPanel } from "../components/IdeaPanel.tsx";
 import { Logo } from "../components/Logo.tsx";
 import { LutCompare } from "../components/LutCompare.tsx";
+import { MusicToggle } from "../components/MusicToggle.tsx";
 import { Panel } from "../components/Panel.tsx";
 import { PreviewPane } from "../components/PreviewPane.tsx";
 import { ReframeControl } from "../components/ReframeControl.tsx";
@@ -126,6 +127,15 @@ export function Project({ id }: { id: string }) {
                 edits={edits}
                 save={(e) => putEdits(id, e)}
                 onPreview={setLiveOffset}
+              />
+            </Panel>
+          )}
+          {project.media && (
+            <Panel>
+              <MusicToggle
+                preset={project.state.preset}
+                music={project.state.music ?? null}
+                save={(m) => void patchSettings(id, m)}
               />
             </Panel>
           )}

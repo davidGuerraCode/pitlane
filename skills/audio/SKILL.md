@@ -19,4 +19,5 @@ Preset `rodada-con-musica` requires `music.default`.
 Save these with `pitlane set <p> …` (in a Pitlane UI turn Pitlane re-runs afterwards; from a terminal follow with `pitlane run <p>`, or pass the same flags to `pitlane run`).
 
 - `pitlane set <p> --wind off|low|high`: low-cut + FFT denoise on the clip audio. Default `low`. Use `high` for strong buffeting; `off` if the engine sound feels thin.
+- `pitlane set <p> --music on|off|preset`: background music (the Brand Kit's `music.default`). Unset (`preset`) means rides get it and talking reels don't; only turn it on for a talking reel when the user asks.
 - `pitlane set <p> --music-balance <dB>`: rodada-con-musica only, music loudness over the ride audio (0 = equal, 6 = music clearly on top, -6 = engine on top). `brand` goes back to `brand.yaml → music.balanceDb`.

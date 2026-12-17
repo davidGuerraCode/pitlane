@@ -33,8 +33,9 @@ const plan = (dir: string) =>
   readFile(join(dir, "02_work", "audio.json"), "utf8").then((t) => AudioPlanSchema.parse(JSON.parse(t)));
 
 describe("audioStage with music files", () => {
-  it("reel-hablado with default music uses it at the brand gain", async () => {
+  it("reel-hablado with music turned on uses the default track at the brand gain", async () => {
     const { root, dir } = await setup("reel-hablado", "music/pista.mp3");
+    await writeState(dir, { ...(await readState(dir)), music: true });
     await runPipeline(dir, [audioStage], { retries: 0 });
     expect((await plan(dir)).music).toEqual({ file: join(root, "brand-kit", "music", "pista.mp3"), gainDb: -18 });
   });
@@ -53,7 +54,7 @@ describe("audioStage with music files", () => {
   });
 
   it("fails naming a missing music file", async () => {
-    const { root, dir } = await setup("reel-hablado", "music/pista.mp3");
+    const { root, dir } = await setup("rodada-con-musica", "music/pista.mp3");
     const f = join(root, "brand-kit", "brand.yaml");
     await writeFile(f, (await readFile(f, "utf8")).replace("music/pista.mp3", "music/nope.mp3"));
     const state = await runPipeline(dir, [audioStage], { retries: 0 });

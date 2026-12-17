@@ -71,6 +71,18 @@ describe("pitlane set", () => {
     expect([st.wind, st.musicBalanceDb]).toEqual(["off", -4]);
     expect(Object.values(st.stages).every((s) => s.status === "pending")).toBe(true);
   });
+
+  it("turns background music on or off, and 'preset' goes back to the preset's default", async () => {
+    // How a talking reel opts into music (the agent uses this too).
+    const { ws, dir } = await project();
+    expect(pitlane(ws, "set", dir, "--music", "on").status).toBe(0);
+    expect((await readState(dir)).music).toBe(true);
+    pitlane(ws, "set", dir, "--music", "preset");
+    expect((await readState(dir)).music).toBeNull();
+    const r = pitlane(ws, "set", dir, "--music", "maybe");
+    expect(r.status).not.toBe(0);
+    expect(r.stderr + r.stdout).toMatch(/--music no válido: maybe/);
+  });
 });
 
 describe("agent scoping", () => {

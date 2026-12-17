@@ -58,6 +58,38 @@ describe("audioStage", () => {
   });
 });
 
+describe("music is opt-in for talking reels", () => {
+  /** A Brand Kit with default music (the file only has to exist for the plan). */
+  async function withMusic(preset: "reel-hablado" | "rodada-con-musica") {
+    const { root, dir } = await setup(preset, null);
+    await writeFile(join(root, "brand-kit", "music", "pista.mp3"), "mp3");
+    const f = join(root, "brand-kit", "brand.yaml");
+    await writeFile(f, (await readFile(f, "utf8")).replace(/default: null.*$/m, "default: music/pista.mp3"));
+    return dir;
+  }
+
+  it("a talking reel has no music by default, and gets it once the project turns it on", async () => {
+    // TestVideo1's review had the Brand Kit's lofi track under the voice although nobody asked for music.
+    const dir = await withMusic("reel-hablado");
+    await runPipeline(dir, [audioStage], { retries: 0 });
+    expect((await plan(dir)).music).toBeNull();
+    await writeState(dir, { ...(await readState(dir)), music: true });
+    await runPipeline(dir, [audioStage], { retries: 0 });
+    expect((await plan(dir)).music?.file).toMatch(/pista\.mp3$/);
+  });
+
+  it("a ride keeps its music by default and can drop it, even with no music in the Brand Kit", async () => {
+    expect(
+      (await runPipeline(await withMusic("rodada-con-musica"), [audioStage], { retries: 0 })).stages.audio?.error,
+    ).toBeFalsy();
+    const { dir } = await setup("rodada-con-musica", null);
+    await writeState(dir, { ...(await readState(dir)), music: false });
+    const state = await runPipeline(dir, [audioStage], { retries: 0 });
+    expect(state.stages.audio?.error).toBeFalsy();
+    expect((await plan(dir)).music).toBeNull();
+  });
+});
+
 describe("audioFilter", () => {
   const base: AudioPlan = {
     music: null,

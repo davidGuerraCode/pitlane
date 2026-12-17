@@ -4,7 +4,7 @@ import { readState, updateState } from "./state.ts";
 import { projectPaths } from "./workspace.ts";
 
 /** project.yaml fields a user or the agent can change; stage state is never snapshotted. */
-const SETTINGS = ["preset", "language", "wind", "musicBalanceDb"] as const;
+const SETTINGS = ["preset", "language", "wind", "musicBalanceDb", "music"] as const;
 /**
  * The 02_work files a user or the agent edits. Stage outputs (transcript, cuts, captions…) are not snapshotted:
  * they are regenerated from these decisions, and rolling them back mid-run would delete fresh work.

@@ -30,10 +30,11 @@ const USAGE = `pitlane — línea de producción de reels
   pitlane new "<título>" [--preset reel-hablado|rodada-con-musica] [--language es|en]
   pitlane import <proyecto> <archivo> [--link]
   pitlane run <proyecto> [--only <etapa>] [--from <etapa>] [--force] [--language es|en]
-              [--wind off|low|high] [--music-balance <dB>]
-    (--language, --wind y --music-balance se guardan en project.yaml para las siguientes ejecuciones;
+              [--wind off|low|high] [--music on|off|preset] [--music-balance <dB>]
+    (--language, --wind, --music y --music-balance se guardan en project.yaml para las siguientes ejecuciones;
+     --music: música de fondo; por defecto las rodadas llevan y los reels hablados no;
      --music-balance: dB de la música sobre el audio de la moto, p. ej. 6; "brand" vuelve al valor del Brand Kit)
-  pitlane set <proyecto> [--language es|en] [--wind off|low|high] [--music-balance <dB>|brand]
+  pitlane set <proyecto> [--language es|en] [--wind off|low|high] [--music on|off|preset] [--music-balance <dB>|brand]
     (guarda ajustes sin ejecutar etapas)
   pitlane status <proyecto>
   pitlane approve <proyecto>
@@ -70,6 +71,7 @@ const { values, positionals } = parseArgs({
     language: { type: "string" },
     wind: { type: "string" },
     "music-balance": { type: "string" },
+    music: { type: "string" },
     open: { type: "boolean", default: true },
     help: { type: "boolean", short: "h" },
   },
@@ -101,6 +103,16 @@ function parseWind(): "off" | "low" | "high" | undefined {
   if (w === undefined) return undefined;
   if (w !== "off" && w !== "low" && w !== "high") throw new Error(`--wind no válido: ${w} (usa off, low o high)`);
   return w;
+}
+
+/** undefined = not given, null = back to the preset's default. */
+function parseMusic(): boolean | null | undefined {
+  const m = values.music;
+  if (m === undefined) return undefined;
+  if (m === "on") return true;
+  if (m === "off") return false;
+  if (m === "preset") return null;
+  throw new Error(`--music no válido: ${m} (usa on, off o preset)`);
 }
 
 /** undefined = not given, null = back to the brand default. */
@@ -143,17 +155,19 @@ function printStatus(state: ProjectState): void {
   );
 }
 
-/** Persist --language / --wind / --music-balance in project.yaml (for this and later runs). */
+/** Persist --language / --wind / --music / --music-balance in project.yaml (for this and later runs). */
 async function saveSettings(dir: string): Promise<void> {
   const language = parseLanguage();
   const wind = parseWind();
   const musicBalanceDb = parseMusicBalance();
-  if (!language && !wind && musicBalanceDb === undefined) return;
+  const music = parseMusic();
+  if (!language && !wind && musicBalanceDb === undefined && music === undefined) return;
   await updateState(dir, (st) => ({
     ...st,
     language: language ?? st.language,
     wind: wind ?? st.wind,
     musicBalanceDb: musicBalanceDb === undefined ? st.musicBalanceDb : musicBalanceDb,
+    music: music === undefined ? st.music : music,
   }));
 }
 
