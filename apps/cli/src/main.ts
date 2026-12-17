@@ -171,6 +171,9 @@ async function saveSettings(dir: string): Promise<void> {
   }));
 }
 
+/** How the server (or another terminal) names this run when it finds the project busy. */
+const OWNER = "la terminal (pitlane run)";
+
 const WEB = resolve(import.meta.dirname, "../../web");
 
 /** Newest mtime under `dir` (recursive), 0 if missing. */
@@ -241,6 +244,7 @@ async function main(): Promise<number> {
       const dir = projectDir(args[0]);
       await saveSettings(dir);
       const state = await runPipeline(dir, STAGES, {
+        owner: OWNER,
         only: values.only,
         from: values.from,
         force: values.force,
@@ -262,7 +266,12 @@ async function main(): Promise<number> {
     }
     case "render": {
       const dir = projectDir(args[0]);
-      const state = await runPipeline(dir, [RENDER], { force: values.force, retries: 0, onEvent: printEvent });
+      const state = await runPipeline(dir, [RENDER], {
+        force: values.force,
+        retries: 0,
+        onEvent: printEvent,
+        owner: OWNER,
+      });
       if (!failed(state)) console.log(`\nListo en ${projectPaths(dir).final}`);
       return failed(state) ? 1 : 0;
     }

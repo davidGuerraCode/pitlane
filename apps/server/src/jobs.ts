@@ -1,7 +1,10 @@
 import { EventEmitter } from "node:events";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { RENDER, type RunnerEvent, runPipeline, type Stage, updateState } from "@pitlane/pipeline";
+import { lockHolder, RENDER, type RunnerEvent, runPipeline, type Stage, updateState } from "@pitlane/pipeline";
+
+/** How a terminal run names the server when it finds the project busy. */
+const OWNER = "la app (pitlane ui)";
 
 export type RunRequest = { only?: string; from?: string; force?: boolean; render?: boolean };
 export type JobState = "queued" | "running" | "idle";
@@ -98,9 +101,16 @@ export class ProjectJobs {
     const onEvent = (e: RunnerEvent) => this.emit(projectId, "runner", e);
     this.emit(projectId, "job", { state: "running" });
     try {
-      const state = await runPipeline(dir, this.stages, { only: req.only, from: req.from, force: req.force, onEvent });
+      const owner = OWNER; // both runs of a job
+      const state = await runPipeline(dir, this.stages, {
+        only: req.only,
+        from: req.from,
+        force: req.force,
+        onEvent,
+        owner,
+      });
       const failed = Object.values(state.stages).some((s) => s.status === "failed");
-      if (req.render && !failed) await runPipeline(dir, [RENDER], { force: req.force, onEvent });
+      if (req.render && !failed) await runPipeline(dir, [RENDER], { force: req.force, onEvent, owner });
     } catch (e) {
       this.emit(projectId, "runner", { stage: "-", type: "fail", detail: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -115,6 +125,7 @@ export class ProjectJobs {
     const ids = await readdir(join(this.workspace, "projects")).catch(() => [] as string[]);
     for (const id of ids) {
       const dir = join(this.workspace, "projects", id);
+      if (await lockHolder(dir)) continue; // a terminal run is still on it: its stages really are running
       await updateState(dir, (st) => {
         for (const s of Object.values(st.stages)) {
           if (s.status === "running") {

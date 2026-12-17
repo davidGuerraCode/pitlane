@@ -29,6 +29,7 @@ import { RideTimeline } from "../components/RideTimeline.tsx";
 import { StageRail } from "../components/StageRail.tsx";
 import { StoryPanel } from "../components/StoryPanel.tsx";
 import { TranscriptEditor } from "../components/TranscriptEditor.tsx";
+import { jobError } from "../jobError.ts";
 
 type WorkTab = "momentos" | "editar" | "historia" | "idea";
 const NO_EDITS: Edits = { removed: [], restored: [], captionText: [], reframe: { offsetX: 0 }, storyRanges: null };
@@ -36,6 +37,7 @@ const NO_EDITS: Edits = { removed: [], restored: [], captionText: [], reframe: {
 export function Project({ id }: { id: string }) {
   const live = useProject(id);
   const { project, job } = live;
+  const runError = jobError(live.runner);
   const [agentOpen, setAgentOpen] = useState(false);
   const [brandOpen, setBrandOpen] = useState(true);
   // Cards from earlier sessions; this session's arrive as live agent events.
@@ -115,6 +117,11 @@ export function Project({ id }: { id: string }) {
           </button>
         </span>
       </header>
+      {runError && (
+        <div role="alert" className="alert alert-soft alert-warning rounded-none px-4 py-2 text-sm">
+          {runError}
+        </div>
+      )}
       <div
         className={`grid min-h-0 flex-1 gap-4 p-4 ${brandOpen ? "grid-cols-[320px_minmax(0,1fr)_300px]" : "grid-cols-[320px_minmax(0,1fr)]"}`}
       >
