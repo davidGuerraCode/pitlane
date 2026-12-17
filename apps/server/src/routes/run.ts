@@ -17,6 +17,7 @@ const Settings = z
     language: z.enum(["es", "en"]),
     wind: z.enum(["off", "low", "high"]),
     musicBalanceDb: z.number().min(-24).max(24).nullable(),
+    music: z.boolean().nullable(),
   })
   .partial()
   .strict();

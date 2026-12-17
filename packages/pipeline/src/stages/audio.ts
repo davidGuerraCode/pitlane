@@ -2,7 +2,7 @@ import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { readJson, writeJson } from "../io.ts";
 import type { Stage, StageContext } from "../runner.ts";
-import { type AudioPlan, AudioPlanSchema } from "../schemas.ts";
+import { type AudioPlan, AudioPlanSchema, type ProjectState } from "../schemas.ts";
 import { readState } from "../state.ts";
 
 export const audioFile = (ctx: StageContext) => join(ctx.paths.work, "audio.json");
@@ -19,12 +19,20 @@ const WIND: Record<AudioPlan["wind"], string> = {
   high: ",highpass=f=150,highpass=f=150,afftdn=nr=20:tn=1",
 };
 
+/** Background music: what the project chose, else the preset's default (rides have music, talking reels don't). */
+export const musicOn = (s: Pick<ProjectState, "preset" | "music">) => s.music ?? s.preset === "rodada-con-musica";
+
 async function planAudio(ctx: StageContext): Promise<AudioPlan> {
-  const { preset, wind, musicBalanceDb } = await readState(ctx.projectDir);
+  const state = await readState(ctx.projectDir);
+  const { preset, wind, musicBalanceDb } = state;
   const { brand, resolve } = ctx.brand;
-  const musicRel = brand.music.default;
-  if (preset === "rodada-con-musica" && !musicRel)
-    throw new Error("audio: preset rodada-con-musica needs brand.music.default");
+  const musicRel = musicOn(state) ? brand.music.default : null;
+  if (musicOn(state) && !musicRel)
+    throw new Error(
+      preset === "rodada-con-musica"
+        ? "audio: preset rodada-con-musica needs brand.music.default"
+        : "audio: la música está activada pero el Brand Kit no tiene música por defecto",
+    );
   return {
     music: musicRel ? { file: resolve(musicRel), gainDb: brand.music.gainDb } : null,
     duck: DUCK,
@@ -67,13 +75,15 @@ export const audioStage: Stage = {
   name: "audio",
   version: 3,
   async inputs(ctx) {
-    const { preset, wind, musicBalanceDb } = await readState(ctx.projectDir);
+    const state = await readState(ctx.projectDir);
+    const { preset, wind, musicBalanceDb } = state;
     const { brand, resolve } = ctx.brand;
-    const music = brand.music.default ? [{ file: resolve(brand.music.default) }] : [];
+    const music = musicOn(state) && brand.music.default ? [{ file: resolve(brand.music.default) }] : [];
     return [
       preset,
       wind,
       String(musicBalanceDb),
+      `music:${musicOn(state)}`,
       JSON.stringify(brand.music),
       JSON.stringify(brand.loudness),
       ...music,

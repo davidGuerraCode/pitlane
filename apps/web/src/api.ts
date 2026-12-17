@@ -60,7 +60,7 @@ export type AgentEvent =
   | { type: "card"; card: ResultCard }
   | { type: "error"; message: string };
 export type JobState = "queued" | "running" | "idle";
-export type Settings = Partial<Pick<ProjectState, "preset" | "language" | "wind" | "musicBalanceDb">>;
+export type Settings = Partial<Pick<ProjectState, "preset" | "language" | "wind" | "musicBalanceDb" | "music">>;
 export type RunRequest = { only?: string; from?: string; force?: boolean };
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
