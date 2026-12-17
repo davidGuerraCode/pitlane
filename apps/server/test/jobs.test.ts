@@ -1,6 +1,7 @@
-import { readFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { readState, type Stage, writeState } from "@pitlane/pipeline";
+import { readState, runLockFile, type Stage, writeState } from "@pitlane/pipeline";
 import { describe, expect, it } from "vitest";
 import { fakeStages } from "./fake-stages.ts";
 import { server } from "./helpers.ts";
@@ -65,6 +66,44 @@ describe("project job queue", () => {
     await ready;
     const after = (await readState(dir)).stages.a!;
     expect([after.status, after.error]).toEqual(["failed", "interrumpido: el servidor se reinició"]);
+  });
+
+  it("leaves a project alone that a terminal run is still processing when the server starts", async () => {
+    // `pitlane run` in a terminal, then `pitlane ui`: its running stages are not interrupted, they are in progress.
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"]);
+    try {
+      const { stages } = fakeStages();
+      const first = await server({ stages });
+      const id = await newProject(first.json);
+      const dir = join(first.workspace, "projects", id);
+      const st = await readState(dir);
+      st.stages.a = { ...st.stages.ingest!, status: "running" };
+      await writeState(dir, st);
+      await writeFile(runLockFile(dir), JSON.stringify({ pid: child.pid, owner: "la terminal", startedAt: "x" }));
+      const { ready } = (await import("../src/app.ts")).createApp({ workspace: first.workspace, stages });
+      await ready;
+      expect((await readState(dir)).stages.a!.status).toBe("running");
+    } finally {
+      child.kill();
+    }
+  });
+
+  it("reports a project busy in the terminal instead of running over it", async () => {
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"]);
+    try {
+      const { stages, log } = fakeStages();
+      const { jobs, json, workspace } = await server({ stages });
+      const id = await newProject(json);
+      const dir = join(workspace, "projects", id);
+      await writeFile(runLockFile(dir), JSON.stringify({ pid: child.pid, owner: "la terminal", startedAt: "x" }));
+      const events: unknown[] = [];
+      jobs.events(id).on("event", (_e: string, d: unknown) => events.push(d));
+      await jobs.enqueue(id, {});
+      expect(log).toHaveLength(0);
+      expect(JSON.stringify(events)).toMatch(/en uso por la terminal/);
+    } finally {
+      child.kill();
+    }
   });
 });
 

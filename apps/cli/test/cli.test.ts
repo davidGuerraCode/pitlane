@@ -1,9 +1,10 @@
-import { spawnSync } from "node:child_process";
-import { mkdtemp } from "node:fs/promises";
+import { spawn, spawnSync } from "node:child_process";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { runLockFile } from "../../../packages/pipeline/src/lock.ts";
 import { readState } from "../../../packages/pipeline/src/state.ts";
 
 const MAIN = resolve(import.meta.dirname, "../src/main.ts");
@@ -58,6 +59,26 @@ describe("pitlane ui", () => {
       expect(r.stderr).toContain("el puerto 4310 está ocupado (¿ya está abierto Pitlane?)");
     } finally {
       if (busy.listening) busy.close();
+    }
+  });
+});
+
+describe("busy project", () => {
+  it("refuses to run a project the app is processing, and says so", async () => {
+    // clip-1's v2.mp4 was corrupted by a terminal run writing the preview the app was writing.
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"]);
+    try {
+      const { ws, dir } = await project();
+      await writeFile(
+        runLockFile(dir),
+        JSON.stringify({ pid: child.pid, owner: "la app (pitlane ui)", startedAt: "x" }),
+      );
+      const r = pitlane(ws, "run", dir, "--only", "audio");
+      expect(r.status).not.toBe(0);
+      expect(r.stderr + r.stdout).toMatch(/en uso por la app \(pitlane ui\)/);
+      expect((await readState(dir)).stages.audio?.status).toBe("pending");
+    } finally {
+      child.kill();
     }
   });
 });

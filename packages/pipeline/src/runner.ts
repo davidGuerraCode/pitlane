@@ -2,6 +2,7 @@ import { appendFileSync } from "node:fs";
 import { access, appendFile, rm } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import { type LoadedBrand, loadBrand } from "./brand.ts";
+import { withRunLock } from "./lock.ts";
 import type { ProjectState, StageState } from "./schemas.ts";
 import { type HashPart, hashInputs, readState, updateState } from "./state.ts";
 import { type ProjectPaths, projectPaths } from "./workspace.ts";
@@ -43,6 +44,8 @@ export interface RunOptions {
   retries?: number;
   options?: Record<string, string>;
   onEvent?: (e: RunnerEvent) => void;
+  /** Who runs, shown to whoever finds the project busy (see lock.ts). */
+  owner?: string;
 }
 
 const EMPTY: StageState = {
@@ -102,7 +105,12 @@ async function updateStage(projectDir: string, name: string, patch: Partial<Stag
   });
 }
 
+/** Runs `stages` holding the project's run lock: a second run of the same project (CLI or server) is refused. */
 export async function runPipeline(projectDir: string, stages: Stage[], opts: RunOptions = {}): Promise<ProjectState> {
+  return withRunLock(projectDir, opts.owner ?? "otro proceso de pitlane", () => runStages(projectDir, stages, opts));
+}
+
+async function runStages(projectDir: string, stages: Stage[], opts: RunOptions): Promise<ProjectState> {
   const retries = opts.retries ?? 2;
   const emit = opts.onEvent ?? (() => {});
   const names = stages.map((s) => s.name);

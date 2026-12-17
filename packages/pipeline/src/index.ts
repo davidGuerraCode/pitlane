@@ -8,6 +8,7 @@ export * from "./highlights/score.ts";
 export * from "./history.ts";
 export * from "./idea.ts";
 export * from "./io.ts";
+export * from "./lock.ts";
 export * from "./reframe/crop.ts";
 export * from "./reframe/track.ts";
 export * from "./runner.ts";
