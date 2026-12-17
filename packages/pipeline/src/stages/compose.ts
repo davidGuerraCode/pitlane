@@ -132,7 +132,7 @@ async function loadCutsOrWhole(ctx: StageContext, media: Media): Promise<Cuts> {
 
 async function loadGradeOrNone(ctx: StageContext, media: Media): Promise<Grade> {
   const grade = await readJsonIfExists(gradeFile(ctx), GradeSchema);
-  return grade ?? { camera: media.camera, technicalLut: null, creativeLut: null };
+  return grade ?? { camera: media.camera, technicalLut: null, creativeLut: null, toSdr: false };
 }
 
 const exists = (f: string) =>

@@ -94,7 +94,7 @@ describe("audio/video sync across many cuts", () => {
     const g = buildGraph({
       media,
       cuts: { keep, removed: [], outputDurationSec: 0, untranscribed: [] },
-      grade: { camera: "unknown", technicalLut: null, creativeLut: null },
+      grade: { camera: "unknown", technicalLut: null, creativeLut: null, toSdr: false },
       audio,
       quality: "preview",
       overlay,

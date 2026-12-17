@@ -94,6 +94,8 @@ export const GradeSchema = z.object({
   camera: CameraSchema,
   technicalLut: z.string().nullable(),
   creativeLut: z.string().nullable(),
+  /** The technical LUT converts HDR to SDR: tag the result Rec.709 so the encode and players treat it as SDR. */
+  toSdr: z.boolean().default(false),
 });
 export type Grade = z.infer<typeof GradeSchema>;
 

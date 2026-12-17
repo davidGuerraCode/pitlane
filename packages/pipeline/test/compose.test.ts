@@ -36,7 +36,7 @@ const cuts = {
   outputDurationSec: 2,
   untranscribed: [],
 };
-const grade = { camera: "unknown" as const, technicalLut: null, creativeLut: null };
+const grade = { camera: "unknown" as const, technicalLut: null, creativeLut: null, toSdr: false };
 
 describe("buildGraph", () => {
   it("selects the keep ranges in video and audio, final quality uses libx264 + faststart", () => {
