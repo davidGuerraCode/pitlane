@@ -109,7 +109,8 @@ export class ProjectJobs {
         onEvent,
         owner,
       });
-      const failed = Object.values(state.stages).some((s) => s.status === "failed");
+      // Only the line's own stages: an earlier failed render must not block the next try.
+      const failed = this.stages.some((s) => state.stages[s.name]?.status === "failed");
       if (req.render && !failed) await runPipeline(dir, [RENDER], { force: req.force, onEvent, owner });
     } catch (e) {
       this.emit(projectId, "runner", { stage: "-", type: "fail", detail: e instanceof Error ? e.message : String(e) });

@@ -105,6 +105,40 @@ describe("project job queue", () => {
       child.kill();
     }
   });
+
+  async function renderAfterFailedRender(stages: Stage[]) {
+    const { jobs, json, workspace } = await server({ stages });
+    const id = await newProject(json);
+    const dir = join(workspace, "projects", id);
+    const st = await readState(dir);
+    st.stages.render = { ...st.stages.ingest!, status: "failed", error: "disco lleno" };
+    await writeState(dir, st);
+    const reached: string[] = [];
+    jobs.events(id).on("event", (e: string, d: { stage: string }) => {
+      if (e === "runner") reached.push(d.stage);
+    });
+    await jobs.enqueue(id, { render: true });
+    return reached;
+  }
+
+  it("tries the render again after an earlier render failed", async () => {
+    // Disk full during a render: once there is room, the Render button must work without going to the terminal.
+    expect(await renderAfterFailedRender(fakeStages().stages)).toContain("render");
+  });
+
+  it("does not render when a stage of the line fails", async () => {
+    const broken: Stage = {
+      name: "preview",
+      version: 1,
+      inputs: async () => [],
+      run: async () => {
+        throw new Error("ffmpeg");
+      },
+    };
+    const reached = await renderAfterFailedRender([broken]);
+    expect(reached).toContain("preview");
+    expect(reached).not.toContain("render");
+  });
 });
 
 describe("settings and edits", () => {
