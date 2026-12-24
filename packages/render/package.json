@@ -16,6 +16,6 @@
     "remotion": "4.0.549"
   },
   "devDependencies": {
-    "@types/react": "^19.3.3"
+    "@types/react": "^19.3.4"
   }
 }
